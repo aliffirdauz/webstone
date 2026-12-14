@@ -2716,7 +2716,10 @@ def verify_execution_snapshot(run, contract):
 
 def verify_retry_history(run, manifest, contract):
     """Require a complete physical sequence and its final logical selection."""
-    from harness.web_extract.admission_correction import corrected_retained_reason, native_retry_scope
+    from harness.web_extract.admission_correction import (
+        corrected_retained_reason,
+        native_retry_scope,
+    )
 
     retained_reason = corrected_retained_reason(
         retained_access_reason, native_retry_scope(run)
