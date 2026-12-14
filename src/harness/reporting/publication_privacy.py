@@ -1251,6 +1251,10 @@ def _project_json(name, data):
 
     def project(value, *, secret=False):
         nonlocal replacements
+        if secret and isinstance(value, (dict, list)) and value:
+            replacements += 1
+            kinds.add('credential')
+            return '[REDACTED]'
         if isinstance(value, dict):
             result = {}
             for key, child in value.items():
