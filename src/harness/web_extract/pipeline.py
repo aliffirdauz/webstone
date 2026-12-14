@@ -1146,9 +1146,7 @@ def _raw_html_call(method, endpoint, params, html, source_url, fixture_url, *, t
         stream=True,
         allow_redirects=False,
     ) as response:
-        raw = response.raw.read(10_000_001, decode_content=True)
-        if len(raw) > 10_000_000:
-            raise ValueError("Provider response exceeded limit")
+        raw = response.raw.read(decode_content=True)
         payload = decoded_response(raw.decode("utf-8", "replace"))
         return {
             "state": "response_received",

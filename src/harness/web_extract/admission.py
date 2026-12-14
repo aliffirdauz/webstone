@@ -1,6 +1,8 @@
 """Current admission corrections, retaining the frozen historical verifier unchanged."""
 
+import ast
 import importlib
+import inspect
 import json
 from contextlib import ExitStack
 from pathlib import Path
@@ -23,6 +25,11 @@ legacy_verify = legacy.verify
 
 
 def verify(run, *, manifest=None, completion=None):
+    verify_response_limit(run, manifest=manifest, completion=completion)
+    return _verify_admission(run, manifest=manifest, completion=completion)
+
+
+def _verify_admission(run, *, manifest=None, completion=None):
     run = Path(run)
     if not (run / RECEIPT).exists():
         return legacy_verify(run, manifest=manifest, completion=completion)
@@ -54,6 +61,12 @@ def verify(run, *, manifest=None, completion=None):
 
 
 def run_with_correction(run, pipeline, certification, invoke):
+    if (Path(run) / RESPONSE_RECEIPT).exists():
+        return _run_response_limit(run, pipeline, certification, invoke)
+    return _run_admission(run, pipeline, certification, invoke)
+
+
+def _run_admission(run, pipeline, certification, invoke):
     run = Path(run)
     receipt_binding = verify(run)
     if receipt_binding is None:
@@ -170,13 +183,17 @@ def native_retry_scope(run):
     """Expose only explicitly hash-bound access-repair eligibility."""
     run = Path(run)
     if not (run / RECEIPT).exists():
-        return {}
+        verify_response_limit(run)
+        return response_limit_scope(run)
     receipt = read(run / RECEIPT)
     if receipt.get("action") != NATIVE_QUOTA_ACTION:
-        return {}
+        verify_response_limit(run)
+        return response_limit_scope(run)
     verify(run)
     rows = [read(bound(run, entry)) for entry in receipt["calls"]]
-    return {(row["method"], row["case_id"], row["physical_attempt"]): row for row in rows}
+    scope = {(row["method"], row["case_id"], row["physical_attempt"]): row for row in rows}
+    scope.update(response_limit_scope(run))
+    return scope
 
 
 def corrected_retained_reason(original, scope):
@@ -185,7 +202,7 @@ def corrected_retained_reason(original, scope):
         if key in scope:
             if row != scope[key]:
                 raise ValueError("Corrected quota refusal changed")
-            return "quota_or_permission"
+            return "collector_response_limit" if is_response_limit(row) else "quota_or_permission"
         return original(row, contract)
 
     return reason
@@ -228,4 +245,248 @@ def _run_native_quota(run, pipeline, certification, invoke, receipt_binding):
         )
         result = invoke()
     verify(run)
+    return result
+
+
+RESPONSE_RECEIPT = "response-limit-correction.json"
+RESPONSE_SOURCE = "execution/response-limit-correction.py"
+RESPONSE_GUARD = """        raw = response.raw.read(10_000_001, decode_content=True)
+        if len(raw) > 10_000_000:
+            raise ValueError("Provider response exceeded limit")"""
+
+
+def is_response_limit(row):
+    """Select a collector exception, never a provider or answer-quality error."""
+    return (
+        row.get("state") == "call_error"
+        and row.get("error") == "Provider response exceeded limit"
+        and row.get("http_status") is None
+        and row.get("response") is None
+        and row.get("normalized_fields") is None
+        and row.get("compatibility") == "no_structured_output"
+        and row.get("physical_attempt") == 1
+    )
+
+
+def response_limit_scope(run):
+    run = Path(run)
+    if not (run / RESPONSE_RECEIPT).exists():
+        return {}
+    receipt = read(run / RESPONSE_RECEIPT)
+    return {
+        (row["method"], row["case_id"], row["physical_attempt"]): row
+        for entry in receipt["calls"]
+        for row in [read(bound(run, entry))]
+    }
+
+
+def uncapped_raw_call(pipeline):
+    original = inspect.getsource(pipeline._raw_html_call)
+    if original.count(RESPONSE_GUARD) != 1:
+        raise ValueError("Response correction requires the exact frozen transport guard")
+    source = original.replace(
+        RESPONSE_GUARD, "        raw = response.raw.read(decode_content=True)"
+    )
+    namespace = dict(vars(pipeline))
+    exec(compile(source, "<bound-response-limit-correction>", "exec"), namespace)
+    return namespace["_raw_html_call"], digest(original.encode()), digest(source.encode())
+
+
+def prepare_response_limit(run, pipeline, *, reason):
+    """Preserve a completed predecessor and bind every collector-size failure."""
+    run = Path(run)
+    if not reason.strip() or (run / "inflight.json").exists():
+        raise ValueError("Response correction requires a reason and no unresolved dispatch")
+    contract = read(run / "contract.json")
+    if digest(Path(pipeline.__file__).read_bytes()) != contract["pipeline_sha256"]:
+        raise ValueError("Response correction requires the original frozen pipeline")
+    verify(run)
+    pipeline.load_run(run)
+    _, original, corrected = uncapped_raw_call(pipeline)
+    prefix = [json.loads(line) for line in (run / "calls.journal.jsonl").read_bytes().splitlines()]
+    calls = [entry for entry in prefix if is_response_limit(read(bound(run, entry)))]
+    if not calls:
+        raise ValueError("No collector response-size failures to correct")
+    if len(prefix) + len(calls) > contract["maximum_physical_calls"]:
+        raise ValueError("Response correction exceeds the frozen physical call budget")
+    predecessor = {}
+    for name in ("manifest.json", "scores.json", "measurement.json"):
+        target = "execution/response-limit-predecessor/" + name
+        path = run / target
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("xb") as output:
+            output.write((run / name).read_bytes())
+        predecessor[name] = binding(run, target)
+    with (run / RESPONSE_SOURCE).open("xb") as output:
+        output.write(Path(__file__).read_bytes())
+    write(
+        run / RESPONSE_RECEIPT,
+        {
+            "schema": "web-extract-response-limit-correction/1",
+            "reason": reason,
+            "contract": binding(run, "contract.json"),
+            "precall": binding(run, "certification-precall.json"),
+            "implementation": binding(run, RESPONSE_SOURCE),
+            "predecessor": predecessor,
+            "physical_prefix": prefix,
+            "calls": calls,
+            "original_transport_sha256": original,
+            "corrected_transport_sha256": corrected,
+            "selection": (
+                "All collector response-size failures; one corrected call each, regardless of score"
+            ),
+        },
+    )
+    # Only derived completion wrappers move. Calls, contracts and original scores
+    # remain immutable in the explicitly bound predecessor above.
+    for name in predecessor:
+        (run / name).unlink()
+    return verify_response_limit(run)
+
+
+def verify_response_limit(run, *, manifest=None, completion=None):
+    run = Path(run)
+    if not (run / RESPONSE_RECEIPT).exists():
+        return None
+    receipt = read(run / RESPONSE_RECEIPT)
+    expected = binding(run, RESPONSE_RECEIPT)
+    if receipt.get("schema") != "web-extract-response-limit-correction/1":
+        raise ValueError("Unsupported response-limit correction")
+    for key, name in (("contract", "contract.json"), ("precall", "certification-precall.json")):
+        if receipt[key] != binding(run, name):
+            raise ValueError("Response correction authority changed")
+        bound(run, receipt[key])
+    if bound(run, receipt["implementation"]).read_bytes() != Path(__file__).read_bytes():
+        raise ValueError("Response correction implementation changed")
+    for entry in receipt["predecessor"].values():
+        bound(run, entry)
+    original_manifest = read(bound(run, receipt["predecessor"]["manifest.json"]))
+    original_completion = read(bound(run, receipt["predecessor"]["measurement.json"]))
+    if (
+        original_completion["manifest_sha256"] != receipt["predecessor"]["manifest.json"]["sha256"]
+        or original_completion["scores_sha256"] != receipt["predecessor"]["scores.json"]["sha256"]
+    ):
+        raise ValueError("Response correction predecessor differs")
+    prefix = receipt["physical_prefix"]
+    journal = [json.loads(line) for line in (run / "calls.journal.jsonl").read_bytes().splitlines()]
+    if (
+        prefix != original_manifest.get("physical_calls", original_manifest["calls"])
+        or journal[: len(prefix)] != prefix
+    ):
+        raise ValueError("Response correction physical predecessor changed")
+    candidates = [entry for entry in prefix if is_response_limit(read(bound(run, entry)))]
+    if not candidates or candidates != receipt["calls"]:
+        raise ValueError("Response correction must cover every collector-size failure")
+    contract = read(bound(run, receipt["contract"]))
+    frozen = bound(
+        run, {"path": contract["pipeline_snapshot"], "sha256": contract["pipeline_sha256"]}
+    ).read_text(encoding="utf-8")
+    function = next(
+        node
+        for node in ast.parse(frozen).body
+        if isinstance(node, ast.FunctionDef) and node.name == "_raw_html_call"
+    )
+    original_source = ast.get_source_segment(frozen, function) + "\n"
+    if original_source.count(RESPONSE_GUARD) != 1:
+        raise ValueError("Frozen transport has no matching response-size guard")
+    corrected_source = original_source.replace(
+        RESPONSE_GUARD, "        raw = response.raw.read(decode_content=True)"
+    )
+    if (digest(original_source.encode()), digest(corrected_source.encode())) != (
+        receipt["original_transport_sha256"],
+        receipt["corrected_transport_sha256"],
+    ):
+        raise ValueError("Response correction transport identity differs")
+    scope = response_limit_scope(run)
+    seen = set()
+    for entry in journal[len(prefix) :]:
+        row = read(bound(run, entry))
+        key = row["method"], row["case_id"], row.get("physical_attempt", 1) - 1
+        if key not in scope or key in seen or row.get("response_limit_correction") != expected:
+            raise ValueError("Response correction dispatched outside its declared scope")
+        seen.add(key)
+    selected = (
+        manifest
+        if manifest is not None
+        else read(run / "manifest.json")
+        if (run / "manifest.json").exists()
+        else None
+    )
+    completions = (
+        [completion]
+        if completion is not None
+        else [
+            read(run / name)
+            for name in ("measurement.json", "certificate.json")
+            if (run / name).exists()
+        ]
+    )
+    for item in [selected, *completions]:
+        if item is not None and item.get("response_limit_correction") != expected:
+            raise ValueError("Unbound response-limit correction")
+    if selected is not None and (
+        len(seen) != len(scope) or selected.get("physical_calls") != journal
+    ):
+        raise ValueError("Response correction is incomplete")
+    for item in completions:
+        if item["manifest_sha256"] != binding(run, "manifest.json")["sha256"]:
+            raise ValueError("Response correction completion changed")
+    return expected
+
+
+def initialize_response_limit_clock(lock, clock, interval):
+    """Apply the bound transport change inside a spawned native-call worker."""
+    from harness.web_extract import pipeline
+
+    pipeline._COLLECTION_CLOCK = lock, clock, interval
+    pipeline._raw_html_call = uncapped_raw_call(pipeline)[0]
+
+
+def _run_response_limit(run, pipeline, certification, invoke):
+    run = Path(run)
+    receipt_binding = verify_response_limit(run)
+    _, original, corrected = uncapped_raw_call(pipeline)
+    receipt = read(run / RESPONSE_RECEIPT)
+    if (original, corrected) != (
+        receipt["original_transport_sha256"],
+        receipt["corrected_transport_sha256"],
+    ):
+        raise ValueError("Corrected transport differs from the frozen correction")
+
+    def writer(save):
+        def wrapped(path, value, *args, **kwargs):
+            path = Path(path)
+            if path.parent == run / "calls" or path in {
+                run / name for name in ("manifest.json", "measurement.json", "certificate.json")
+            }:
+                value = {**value, "response_limit_correction": receipt_binding}
+            return save(path, value, *args, **kwargs)
+
+        return wrapped
+
+    with ExitStack() as stack:
+        stack.enter_context(
+            patch.object(pipeline, "_initialize_collection_clock", initialize_response_limit_clock)
+        )
+        stack.enter_context(patch.object(pipeline, "save_json", writer(pipeline.save_json)))
+        stack.enter_context(
+            patch.object(certification, "save_json", writer(certification.save_json))
+        )
+        frozen_owner = importlib.import_module("harness.web_extract.admission_correction")
+        stack.enter_context(patch.object(frozen_owner, "verify", verify))
+        stack.enter_context(
+            patch.object(
+                pipeline,
+                "retained_access_reason",
+                corrected_retained_reason(
+                    pipeline.retained_access_reason, response_limit_scope(run)
+                ),
+            )
+        )
+        result = (
+            _run_admission(run, pipeline, certification, invoke)
+            if (run / RECEIPT).exists()
+            else invoke()
+        )
+    verify_response_limit(run)
     return result
