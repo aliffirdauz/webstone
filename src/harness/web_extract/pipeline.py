@@ -1748,7 +1748,7 @@ def access_blocker(row):
         return "input_configuration"
     if row.get("state") == "credentials_missing":
         return "credentials_missing"
-    from harness.web_extract.admission_correction import native_account_reason
+    from harness.web_extract.admission import native_account_reason
 
     if native_account_reason(row):
         return "quota_or_permission"
@@ -2716,7 +2716,7 @@ def verify_execution_snapshot(run, contract):
 
 def verify_retry_history(run, manifest, contract):
     """Require a complete physical sequence and its final logical selection."""
-    from harness.web_extract.admission_correction import (
+    from harness.web_extract.admission import (
         corrected_retained_reason,
         native_retry_scope,
     )
@@ -2793,7 +2793,7 @@ def verify_retry_history(run, manifest, contract):
 
 def load_run(run: Path):
     manifest = read_json(run / "manifest.json")
-    from harness.web_extract.admission_correction import verify as verify_admission_correction
+    from harness.web_extract.admission import verify as verify_admission_correction
 
     verify_admission_correction(run, manifest=manifest)
     from harness.web_extract.resource_admission import verify as verify_resource_admission

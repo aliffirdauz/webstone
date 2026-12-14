@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import pytest
 
-from harness.web_extract import admission_correction as correction
+from harness.web_extract import admission as correction
 from harness.web_extract import certification as cert
 from harness.web_extract import pipeline
 from harness.web_extract.example import create
