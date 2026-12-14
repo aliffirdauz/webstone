@@ -111,3 +111,139 @@ def test_unknown_credentials_remain_redacted_even_when_schema_declares_them(fiel
     assert pipeline.redact(value, answer_fields=fields)[field] == '[REDACTED]'
     assert 'unknown-private-credential' not in pipeline.redact_json_text(
         json.dumps(value), answer_fields=fields)
+
+
+# Independent reference copied byte for byte from e8d6c459. Its recursive name
+# resolves inside its own namespace, never to the optimized candidate.
+LEGACY_REDACT_JSON_TEXT = r'''def redact_json_text(text, *, answer_fields=frozenset()):
+    """Redact JSON value spans without reserializing unrelated numeric lexemes."""
+    decoder = json.JSONDecoder()
+    parts, cursor = [], 0
+    for token in re.finditer(r'"(?:\\.|[^"\\])*"', text):
+        if token.start() < cursor:
+            continue
+        colon = re.match(r"\s*:\s*", text[token.end():])
+        try:
+            key = json.loads(token.group())
+        except ValueError:
+            continue
+        if colon is None or not _sensitive_key(key, answer_fields=answer_fields):
+            clean = (redact_json_text(key, answer_fields=answer_fields)
+                     if '"' in key else redact(key))
+            if clean != key:
+                parts.extend((text[cursor:token.start()], json_dumps(clean, ensure_ascii=False)))
+                cursor = token.end()
+            continue
+        start = token.end() + colon.end()
+        try:
+            _, end = decoder.raw_decode(text, start)
+            suffix = text[end:].lstrip()
+            if suffix and suffix[0] not in ",}]":
+                end = len(text)
+        except ValueError:
+            # A malformed sensitive value must not fall back to unredacted text.
+            end = len(text)
+        parts.extend((text[cursor:start], '"[REDACTED]"'))
+        cursor = end
+    parts.append(text[cursor:])
+    return redact("".join(parts))
+'''
+
+
+@pytest.fixture
+def legacy_json_redactor(monkeypatch):
+    monkeypatch.setattr(
+        pipeline.os,
+        "environ",
+        {
+            "BROWSERBASE_API_KEY": "synthetic-active-credential",
+            "EXAMPLE_SECRET": 'synthetic-escaped-"\\credential',
+        },
+    )
+    namespace = dict(vars(pipeline))
+    exec(compile(LEGACY_REDACT_JSON_TEXT, "frozen-redaction-reference", "exec"), namespace)
+    return namespace["redact_json_text"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        '{"ordinary":1.2300000000000001,"token":"private","next":1e+03}',
+        '{"nested":[{"password":{"inner":[false,null,1]}},{"cookie_policy":"Public example"}]}',
+        '{"quoted\\"key":"a\\"b","escaped":"\\u0054oken","authorization":"private"}',
+        json.dumps({"payload": json.dumps({"embedded": json.dumps({"token": "private"})})}),
+        '{"token":',
+        '{"token": [unclosed',
+        '{"token": "unterminated',
+        '{"token":1e+bad,"remaining":"must also be hidden"}',
+        '{"token":false trailing content',
+        '{"token":null}',
+        '{"token":[]} ',
+        '{"not\\qvalid":123,"token":"private"}',
+        '{"public_token_label":"Public example","api_key_label":"synthetic-active-credential"}',
+        json.dumps({"note": 'synthetic-escaped-"\\credential'}),
+        'plain text with "password" but no colon',
+        "",
+    ],
+)
+@pytest.mark.parametrize("declared", [False, True])
+def test_positional_redaction_matches_independent_legacy_bytes(
+    text, declared, legacy_json_redactor
+):
+    fields = (
+        pipeline.answer_fields({"properties": {"public_token_label": {}, "api_key_label": {}}})
+        if declared
+        else frozenset()
+    )
+    expected = legacy_json_redactor(text, answer_fields=fields)
+    actual = pipeline.redact_json_text(text, answer_fields=fields)
+    assert actual.encode("utf-8", "surrogatepass") == expected.encode("utf-8", "surrogatepass")
+
+
+@pytest.mark.parametrize("ending", [',"keep":1.0000000000000001}', "}", "]", "", "bad suffix"])
+def test_positional_redaction_preserves_all_unicode_whitespace_semantics(
+    ending, legacy_json_redactor
+):
+    whitespace = "".join(chr(code) for code in range(0x110000) if chr(code).isspace())
+    text = (
+        '{"prefix":"unchanged","token"'
+        + whitespace
+        + ":"
+        + whitespace
+        + '"private"'
+        + whitespace
+        + ending
+    )
+    assert pipeline.redact_json_text(text) == legacy_json_redactor(text)
+
+
+@pytest.mark.parametrize("value", [None, 7, [], b'{"token":"private"}'])
+def test_positional_redaction_preserves_type_errors(value, legacy_json_redactor):
+    with pytest.raises(TypeError) as original:
+        legacy_json_redactor(value)
+    with pytest.raises(TypeError) as current:
+        pipeline.redact_json_text(value)
+    assert str(current.value) == str(original.value)
+
+
+def test_large_redaction_and_capture_receipts_match_legacy(legacy_json_redactor):
+    text = "{" + ",".join(
+        json.dumps("field" + str(index)) + ":" + json.dumps("x" * 4096) for index in range(512)
+    )
+    text += ',"precision":1.234567890123456789,"token":"private"}'
+    expected = legacy_json_redactor(text)
+    actual = pipeline.redact_json_text(text)
+    assert actual == expected
+    assert "1.234567890123456789" in actual
+    assert '"private"' not in actual
+    row = {
+        "request": {"schema": {"properties": {"public_token_label": {}}}},
+        "response_text": (
+            '{"public_token_label":"Public example",'
+            '"password":"synthetic-active-credential"}'
+        ),
+        "response": {"payload": json.dumps({"token": "private", "value": 1.25})},
+    }
+    with patch.object(pipeline, "redact_json_text", legacy_json_redactor):
+        old_receipt = pipeline.capture_public_redactions(row)
+    assert pipeline.capture_public_redactions(row) == old_receipt

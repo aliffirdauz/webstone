@@ -470,7 +470,7 @@ def redact_json_text(text, *, answer_fields=frozenset()):
     for token in re.finditer(r'"(?:\\.|[^"\\])*"', text):
         if token.start() < cursor:
             continue
-        colon = re.match(r"\s*:\s*", text[token.end():])
+        colon = re.compile(r"\s*:\s*").match(text, token.end())
         try:
             key = json.loads(token.group())
         except ValueError:
@@ -482,11 +482,11 @@ def redact_json_text(text, *, answer_fields=frozenset()):
                 parts.extend((text[cursor:token.start()], json_dumps(clean, ensure_ascii=False)))
                 cursor = token.end()
             continue
-        start = token.end() + colon.end()
+        start = colon.end()
         try:
             _, end = decoder.raw_decode(text, start)
-            suffix = text[end:].lstrip()
-            if suffix and suffix[0] not in ",}]":
+            suffix = re.compile(r"\s*(\S)?").match(text, end).group(1)
+            if suffix is not None and suffix not in ",}]":
                 end = len(text)
         except ValueError:
             # A malformed sensitive value must not fall back to unredacted text.
