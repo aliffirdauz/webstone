@@ -115,5 +115,5 @@ def test_detail_view_uses_bound_source_projection_without_changing_answer(tmp_pa
     assert view["actual"] == fields and view["stored_projection"] == fields
     assert "content" not in json.loads(view["raw_response"])["result"]
     assert view["native_response_publication"]["answer_sha256"]
-    assert json.loads(path.read_text()) == original
+    assert json.loads(path.read_text(encoding="utf-8")) == original
     assert queries.scored_prediction(row, {}) == fields
