@@ -204,3 +204,237 @@ def test_saved_configurations_keep_distinct_report_participants(tmp_path, second
         "Old",
         "New",
     }
+
+
+def saved_calls_with_supplement(tmp_path, supplement):
+    """Build one selected attempt with genuine, offline-verified supplement receipts."""
+    from pathlib import Path
+
+    from harness.record_io import json_bytes
+    from harness.web_extract import admission, pipeline, resource_admission
+
+    _, _, home, truth = saved_native(tmp_path)
+    source = tmp_path / "saved-calls"
+    run = source / "run"
+    execution = run / "execution"
+    execution.mkdir(parents=True)
+    contract = {
+        "native_options": {},
+        "timeout_seconds": 120,
+        "retries": 0,
+        "concurrency": 1,
+        "extraction_instructions": "Synthetic fixed query instructions",
+        "execution_policy": {"max_in_flight": 1},
+        "access_retry_limit": 1,
+    }
+    for name, owner, field in (
+        ("pipeline.py", Path(pipeline.__file__), "pipeline"),
+        (
+            "benchmark_execution.py",
+            Path(pipeline.__file__).parents[1] / "benchmark_execution.py",
+            "execution_scheduler",
+        ),
+    ):
+        (execution / name).write_bytes(owner.read_bytes())
+        contract[field + "_snapshot"] = "execution/" + name
+        contract[field + "_sha256"] = digest(owner.read_bytes())
+    cid = next(iter(truth))
+    method = "scrapfly-json" if supplement == "admission" else "cloudflare-json"
+    contract.update(methods=[method], case_ids=[cid])
+    save_json(run / "contract.json", contract)
+    save_json(run / "certification-precall.json", {"pipeline_sha256": contract["pipeline_sha256"]})
+    row = {
+        "method": method,
+        "case_id": cid,
+        "physical_attempt": 1,
+        "input_sha256": digest((home / "dataset/requests" / (cid + ".json")).read_bytes()),
+        "normalized_fields": None,
+        "compatibility": "no_structured_output",
+        "access_denial": None,
+        "http_status": 429 if supplement == "admission" else None,
+        "elapsed_seconds": 1.5,
+        "response": {"result": {"error": {"code": "ERR::SCRAPE::QUOTA_LIMIT_REACHED"}}},
+        "provider_usage": {"X-Scrapfly-Api-Cost": "0"},
+    }
+    selected = run / "calls/selected.json"
+    save_json(selected, row)
+    entry = {"path": "calls/selected.json", "sha256": digest(selected.read_bytes())}
+    (run / "calls.journal.jsonl").write_bytes(json_bytes(entry).replace(b"\n", b"") + b"\n")
+    if supplement == "admission":
+        receipt = admission.prepare_native_quota(
+            run, pipeline, reason="Synthetic native quota refusal"
+        )
+        supplements = {"admission_correction": receipt}
+    elif supplement == "resource":
+        script = tmp_path / "slot-probe.py"
+        script.write_text("print('synthetic read-only probe')\n", encoding="utf-8")
+        identity = {
+            "team_name": "synthetic",
+            "region_name": "synthetic",
+            "app_id": 1,
+            "service_id": "synthetic",
+            "pod_name": "synthetic",
+            "container_name": "synthetic",
+            "host_boot_sha256": "a" * 64,
+            "probe_adapter_sha256": "b" * 64,
+            "pid_namespace": "pid:[123]",
+            "slot_dev": 1,
+            "slot_inode": 42,
+        }
+        known = tmp_path / "known-inflight.json"
+        save_json(known, {"case_id": cid})
+        visibility = tmp_path / "visibility.json"
+        save_json(
+            visibility,
+            {
+                "schema": "web-extract-slot-probe-validation/1",
+                "extraction_api_calls_performed": 0,
+                "container_state_changed": False,
+                "known_inflight": {"path": known.name, "sha256": digest(known.read_bytes())},
+                "observation": {
+                    "state": "busy",
+                    "identity": identity,
+                    "probe_script_sha256": digest(script.read_bytes()),
+                    "lock_records": ["1: FLOCK ADVISORY WRITE 1 00:01:42 0 EOF"],
+                },
+            },
+        )
+        receipt = resource_admission.prepare(
+            run, pipeline, probe_script=script, identity=identity, visibility_validation=visibility
+        )
+        supplements = {"resource_admission": receipt}
+    else:
+        supplements = {}
+    save_json(
+        run / "manifest.json",
+        {
+            "contract_sha256": digest((run / "contract.json").read_bytes()),
+            "calls": [entry],
+            "physical_calls": [entry],
+            **supplements,
+        },
+    )
+    save_json(
+        run / "measurement.json",
+        {
+            "manifest_sha256": digest((run / "manifest.json").read_bytes()),
+            **supplements,
+        },
+    )
+    saved = score(truth, {cid: None})
+    save_json(source / "scores.json", {method: saved})
+    save_json(
+        source / "summary.json",
+        {
+            "unique_queries": 1,
+            "query_accuracy": saved["query_accuracy"],
+            "page_all_correct": saved["page_all_correct"],
+        },
+    )
+    save_json(source / "inventory.json", {"calls": [{**entry, "run": "run", "case_id": cid}]})
+    binding = {
+        "kind": "saved-calls",
+        "path": str(source),
+        "method": method,
+        "inventory": "inventory.json",
+        "sha256": digest((source / "inventory.json").read_bytes()),
+        "scores": {"path": "scores.json", "sha256": digest((source / "scores.json").read_bytes())},
+        "summary": {
+            "path": "summary.json",
+            "sha256": digest((source / "summary.json").read_bytes()),
+        },
+        "contracts": [
+            {"path": "run/contract.json", "sha256": digest((run / "contract.json").read_bytes())}
+        ],
+    }
+    return source, binding, home, truth
+
+
+@pytest.mark.parametrize("supplement", ["admission", "resource"])
+@pytest.mark.parametrize("completed", [False, True])
+def test_saved_call_supplements_are_verified_and_frozen_as_report_authority(
+    tmp_path, supplement, completed
+):
+    from harness.reporting.publication import PublicationSnapshot
+
+    source, binding, home, truth = saved_calls_with_supplement(tmp_path, supplement)
+    if not completed:
+        (source / "run/manifest.json").unlink()
+        (source / "run/measurement.json").unlink()
+    assert subagent_evidence.load_calls(source, binding, home, truth)[0] == binding["method"]
+    inputs = subagent_evidence.authority_inputs(binding)
+    receipt = (
+        "admission-correction.json" if supplement == "admission" else "resource-admission.json"
+    )
+    required = [receipt, "certification-precall.json", "calls.journal.jsonl"]
+    if completed:
+        required += ["manifest.json", "measurement.json"]
+    if supplement == "resource":
+        required += [
+            "resource-admission-observations.jsonl",
+            "execution/resource-admission-probe.py",
+            "execution/resource-admission-visibility.json",
+            "execution/resource-admission-inflight.json",
+        ]
+    assert all(source / "run" / name in inputs for name in required)
+    snapshot = PublicationSnapshot.for_inputs(inputs)
+    save_json(source / "run/unrelated-worker.json", {"unrelated": True})
+    snapshot.check()
+    path = source / "run" / receipt
+    path.write_bytes(path.read_bytes() + b" ")
+    with pytest.raises(ValueError, match="publication inputs changed"):
+        snapshot.check()
+
+
+@pytest.mark.parametrize(
+    "supplement,damage",
+    [
+        ("admission", "receipt"),
+        ("admission", "unbound"),
+        ("resource", "observations"),
+        ("resource", "receipt"),
+        ("resource", "unbound"),
+    ],
+)
+def test_changed_supplement_is_rejected_with_selected_calls_contract_and_scores_intact(
+    tmp_path, supplement, damage
+):
+    source, binding, home, truth = saved_calls_with_supplement(tmp_path, supplement)
+    protected = [
+        source / "run/calls/selected.json",
+        source / "run/contract.json",
+        source / "scores.json",
+    ]
+    original = [path.read_bytes() for path in protected]
+    assert subagent_evidence.load_calls(source, binding, home, truth)[0] == binding["method"]
+    if damage == "unbound":
+        path = source / "run/manifest.json"
+        manifest = read_json(path)
+        manifest.pop("admission_correction" if supplement == "admission" else "resource_admission")
+        save_json(path, manifest)
+    else:
+        name = (
+            "resource-admission-observations.jsonl"
+            if damage == "observations"
+            else "admission-correction.json"
+            if supplement == "admission"
+            else "resource-admission.json"
+        )
+        path = source / "run" / name
+        path.write_bytes(path.read_bytes() + b" ")
+    assert [path.read_bytes() for path in protected] == original
+    with pytest.raises(ValueError, match="Unbound"):
+        subagent_evidence.load_calls(source, binding, home, truth)
+    with pytest.raises(ValueError, match="Unbound"):
+        subagent_evidence.authority_inputs(binding)
+
+
+def test_saved_calls_without_supplements_keep_their_existing_authority_scope(tmp_path):
+    source, binding, home, truth = saved_calls_with_supplement(tmp_path, None)
+    method, value = subagent_evidence.load_calls(source, binding, home, truth)
+    assert method == binding["method"]
+    assert len(value["results"]) == 1
+    assert all(not row["accepted"] for row in value["results"].values())
+    inputs = subagent_evidence.authority_inputs(binding)
+    assert source / "run/calls/selected.json" in inputs
+    assert source / "run/manifest.json" not in inputs
