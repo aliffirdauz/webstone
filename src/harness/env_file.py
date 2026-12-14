@@ -96,7 +96,8 @@ def local_setting(
         return exported
     chosen = env_file if env_file is not None else _selected_env_file
     path = Path(chosen).expanduser() if chosen is not None else repository_root() / ".env"
-    if chosen is not None and path.is_symlink() and not follow_links:
+    if (chosen is not None and path.is_symlink() and not follow_links
+            and path.absolute() != (repository_root() / ".env").absolute()):
         raise ValueError("local settings file must be a regular file")
     return _file_setting(path, name)
 

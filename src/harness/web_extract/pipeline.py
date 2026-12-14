@@ -1033,10 +1033,25 @@ def _scrapegraph_request(
             raise ValueError("ScrapeGraph URL extraction requires a frozen fixture")
         del body["html"]
         body["url"] = fixture_url
-    if "fetchConfig" in native_options:
+    fetch_config = native_options.get("fetchConfig")
+    if "fetchConfigByMediaType" in native_options:
+        if home is None:
+            raise ValueError("Media-specific fetching requires a frozen dataset home")
+        media = {
+            case.get("source_media_type", "text/html")
+            for case in read_json(Path(home) / "dataset/dataset/ground-truth.json").values()
+            if case["url"] == fixture_url
+        }
+        if len(media) != 1:
+            raise ValueError("Extraction URL needs one declared source media type")
+        fetch_config = native_options["fetchConfigByMediaType"].get(
+            media.pop(), fetch_config
+        )
+    if fetch_config is not None:
         if native_options.get("input_route") != "url":
             raise ValueError("Native fetch configuration requires URL input")
-        body["fetchConfig"] = dict(native_options["fetchConfig"])
+        if fetch_config:
+            body["fetchConfig"] = dict(fetch_config)
     return url, headers, body
 
 
@@ -1401,7 +1416,7 @@ register_method(
     custom_schema=True,
     schema_prompt="Extract the fields defined by the schema.",
     task_prompt_location="prompt",
-    options=("input_route", "fetchConfig"),
+    options=("input_route", "fetchConfig", "fetchConfigByMediaType"),
     request=_scrapegraph_request,
     project=lambda payload, preserve_native_types: payload.get("json"),
 )
