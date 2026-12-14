@@ -604,7 +604,12 @@ def qualify_live(home, case_ids, *, timeout=30, source_check=None, captured_sour
 
 
 def access_interstitial(raw):
-    """Recognize affirmative gate markup, not articles discussing access challenges."""
+    """Classify source-observation markup, never task acceptance.
+
+    A gate leaves current source validity unresolved; it does not prove stale
+    references or authorize dropping a task. Native answers use the independent
+    scorer regardless of this source diagnostic.
+    """
     from lxml import html
     from lxml.etree import ParserError
 
@@ -629,8 +634,17 @@ def access_interstitial(raw):
     login = title in {"sign in", "log in", "login", "authentication required"} and tree.xpath(
         "//form//input[@type='password']"
     )
-    anubis = tree.xpath("//script[@id='anubis_version']") and tree.xpath(
-        "//script[contains(@src, '/anubis/static/js/')]"
+    anubis_version = tree.xpath("//script[@id='anubis_version']")
+    anubis = anubis_version and (
+        tree.xpath("//script[contains(@src, '/anubis/static/js/')]")
+        or all(
+            tree.xpath(f"//script[@id='{runtime_id}' and @type='application/json']")
+            for runtime_id in (
+                "anubis_challenge",
+                "anubis_base_prefix",
+                "anubis_public_url",
+            )
+        )
     )
     slider = tree.xpath(
         "//*[@id='capture-container'][.//*[@id='tips_title'] and .//*[@id='tips_message']]"

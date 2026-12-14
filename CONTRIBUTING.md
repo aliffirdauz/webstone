@@ -13,6 +13,10 @@ Search existing issues, then use the [bug](.github/ISSUE_TEMPLATE/bug_report.md)
 
 ## Make a change
 
+Public instructions and dependencies must be self-contained and publicly
+accessible. Describe supported interfaces and inputs directly; contributions
+must not require knowledge of organization-specific systems.
+
 The [repository specification](docs/spec.md) says where each kind of change belongs and which rules it must meet.
 
 | Change | Owner |

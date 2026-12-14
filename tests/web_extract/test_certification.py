@@ -170,3 +170,35 @@ def test_certified_dispatch_does_not_consume_backend_abbreviations(argv):
     with patch("harness.web_fetch.certification.main", return_value="legacy") as run:
         assert main(argv) == "legacy"
     run.assert_called_once_with(argv)
+
+
+def test_plan_cli_freezes_common_deadline_and_start_spacing(tmp_path, monkeypatch):
+    from harness.web_extract.cli import main as extract
+    received = {}
+    monkeypatch.setattr("harness.web_extract.certification.create_plan",
+                        lambda *args, **kwargs: received.update(kwargs))
+    extract(["--home", str(tmp_path), "plan", "--methods", "cloudflare-json",
+             "--output", str(tmp_path / "plan.json"), "--timeout-seconds", "180",
+             "--minimum-call-interval-seconds", "2"])
+    assert received["timeout_seconds"] == 180
+    assert received["min_call_interval"] == 2
+
+
+@pytest.mark.parametrize("seconds", [0, -1, True, 1.5, 3601])
+def test_invalid_deadline_fails_before_creating_a_plan(tmp_path, seconds):
+    with pytest.raises(ValueError, match="Timeout"):
+        create_plan(tmp_path, ["cloudflare-json"], tmp_path / "plan.json",
+                    timeout_seconds=seconds)
+    assert not (tmp_path / "plan.json").exists()
+
+
+def test_plan_persists_deadline_and_start_spacing(tmp_path):
+    home = create(tmp_path / "example")
+    output = tmp_path / "plan.json"
+    with (patch("harness.web_extract.certification.validate_dataset"),
+          patch("harness.web_extract.certification.input_mode", return_value="live")):
+        create_plan(home, ["cloudflare-json"], output,
+                    timeout_seconds=180, min_call_interval=2)
+    plan = read_json(output)
+    assert plan["timeout_seconds"] == 180
+    assert plan["participants"]["cloudflare-json"]["minimum_call_interval_seconds"] == 2

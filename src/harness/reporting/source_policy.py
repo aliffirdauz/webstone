@@ -38,6 +38,42 @@ CATALOG_RENDERERS = (
     "harness/web_fetch/report_interfaces.py",
 )
 
+_UNAVAILABLE_WORKFLOW = re.compile(
+    r"\b(?:internal|private|closed-source)[\s-]+"
+    r"(?:(?:benchmark|data)[\s-]+(?:production|generation)[\s-]+|"
+    r"(?:benchmark|data|github)[\s-]+)?"
+    r"(?:repositor(?:y|ies)|repos?|tooling|pipelines?|workflows?)\b|"
+    r"\b(?:internal|private)[\s-]+(?:benchmark|data)[\s-]+"
+    r"(?:production|generation|annotation)\b|"
+    r"\b(?:staff|employee|company|team)[- ]only\s+"
+    r"(?:runbooks?|documentation|tooling|workflows?|repositories)\b",
+    re.IGNORECASE,
+)
+
+
+def check_public_workflow_references(root: Path) -> list[str]:
+    """Check owned public guidance without interpreting external evidence as instructions."""
+    paths = {path for path in root.glob("*.md")}
+    paths.update(root.glob("*.toml"))
+    for name in ("docs", ".agents/skills", ".github", "configs", "src", "examples"):
+        directory = root / name
+        if directory.is_dir():
+            paths.update(path for path in directory.rglob("*") if path.is_file()
+                         and (path.suffix == ".md" or name in {".github", "configs"}
+                              and path.suffix in {".json", ".yml", ".yaml", ".toml"}))
+    findings = []
+    for path in sorted(paths):
+        # Vendored writing guidance retains its independently pinned upstream bytes.
+        relative = path.relative_to(root)
+        if (relative.parts[:2] == (".agents", "skills") and len(relative.parts) >= 3
+                and (root / ".agents/skills" / relative.parts[2] / "SOURCE.json").is_file()):
+            continue
+        text = path.read_text(encoding="utf-8").replace("`", "").replace("*", "")
+        for match in _UNAVAILABLE_WORKFLOW.finditer(text):
+            number = text.count("\n", 0, match.start()) + 1
+            findings.append(f"{relative}:{number}: use publicly accessible workflow references")
+    return findings
+
 
 def check_source_languages(root: Path) -> list[str]:
     findings = []

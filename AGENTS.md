@@ -7,6 +7,13 @@ section is copied from `lexmount/ai-template-py` at the commit named in the firs
 line; change it there and copy it here. The Webstone supplement at the end is
 maintained in this repository.
 
+# Public repository boundary
+
+All project-authored prerequisites, workflows, examples, dependency declarations
+and skill references must be usable from public sources. Describe the public
+interfaces and supported artifacts directly. Apply this rule during code review
+and run the public-workflow reference checks with `make docs-check`.
+
 # Benchmark ownership
 
 All Hugging Face dataset content changes, including cards and snapshot URL bindings, must use pull requests. Owner approval to publish does not permit direct commits or uploads to dataset main. Release tags require an explicit release request, a verified immutable input commit on main, and must never move. Keep automation credentials limited to reading repository inputs and submitting discussions/pull requests; keep maintainer write credentials separate.

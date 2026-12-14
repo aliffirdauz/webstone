@@ -32,6 +32,7 @@ OWNER_OPTIONS = {
     "web-extract": "prepare",
     "trajectory-replay": "run",
     "browser-use": "run",
+    "captcha": "run",
     "workflow": "--profile",
     "results": "--repo",
     "headless-run": "--cohort",

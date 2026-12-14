@@ -33,6 +33,8 @@ class Track(NamedTuple):
 
 # Track name, as ``--track`` selects it -> entry points.
 TRACKS = {
+    "captcha": Track("captcha", "harness.captcha.cli", "Run CAPTCHA service evaluation stages",
+                     "CAPTCHA", "examples/captcha/README.md", experimental=True),
     "webfetch": Track("webfetch", "harness.web_fetch.cli",
                       "Run Web Fetch stages (also available as top-level commands)",
                       "Web Fetch", "src/harness/web_fetch/README.md",

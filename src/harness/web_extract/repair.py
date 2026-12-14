@@ -28,6 +28,7 @@ from harness.web_extract.pipeline import (
     validate_dataset,
     validate_fixture_base,
     validate_native_options,
+    validate_timeout,
     verify_retry_history,
 )
 
@@ -45,6 +46,7 @@ def create_plan(home, content, output, options, fixture_base, selected=None):
     require_external_output(home)
     home = Path(home).resolve()
     participants = {}
+    timeouts = set()
     seen = set()
     for selection in read_json(content)["evidence_runs"]:
         source, rows, configurations = load_selection(home, selection, with_configurations=True)
@@ -72,6 +74,7 @@ def create_plan(home, content, output, options, fixture_base, selected=None):
             raise ValueError("Repair selection includes successful or duplicate cases")
         if not cases:
             continue
+        timeouts.add(contract.get("timeout_seconds", 120))
         inherited = configurations[cases[0]]
         if any(configurations[cid] != inherited for cid in cases):
             raise ValueError(
@@ -146,12 +149,16 @@ def create_plan(home, content, output, options, fixture_base, selected=None):
                 METHODS.get(method).post_call_cooldown_seconds,
             ),
         }
+    if len(timeouts) > 1:
+        raise ValueError("Repair parents have different deadlines; select a uniform cohort")
+    timeout_seconds = next(iter(timeouts), 120)
+    validate_timeout(timeout_seconds)
     plan = {
         "schema": "archived-extraction-repair/1",
         "dataset_manifest_sha256": digest((home / "dataset/manifest.json").read_bytes()),
         "participants": participants,
         "fixture_base": fixture_base,
-        "timeout_seconds": 120,
+        "timeout_seconds": timeout_seconds,
         "calls_per_case": 1,
         "access_retries_after_repair": 1,
         "selection": "All original non-structured results; never replace successful originals",
@@ -288,9 +295,11 @@ def collect(home, profile, method, destination):
         raise ValueError(
             "New record repairs require the parent's current instruction delivery and text"
         )
+    validate_timeout(plan.get("timeout_seconds"))
+    if plan["timeout_seconds"] != parent.get("timeout_seconds", 120):
+        raise ValueError("Repair deadline differs from parent; create a new cohort")
     if (
-        plan["timeout_seconds"] != 120
-        or plan["calls_per_case"] != 1
+        plan["calls_per_case"] != 1
         or type(plan.get("access_retries_after_repair", 1)) is not int
         or plan.get("access_retries_after_repair", 1) != 1
     ):
@@ -306,6 +315,7 @@ def collect(home, profile, method, destination):
         else "failed-extraction-repair-run/1",
         "method": method,
         "profile_sha256": digest(profile.read_bytes()),
+        "timeout_seconds": plan["timeout_seconds"],
         "participant": participant,
         "fixture_base": plan["fixture_base"],
         **(

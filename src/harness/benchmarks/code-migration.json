@@ -116,7 +116,7 @@
         },
         "versions.py": {
           "before_sha256": "be877ddbdefb9df073483b63400400301c59a05a86cffbd6efc721575149cd0f",
-          "after_sha256": "b41783d3481efa9ec88c9faa2729ed7f4ec2e40c58be0816116edb8e8c3a4b9b"
+          "after_sha256": "ba76895d2b88b9bb74677663b4555fa56b383951d6ff7d766dc21eb4f0cab634"
         },
         "annotation_revisions.py": {
           "before_sha256": "98792092a82af477cf2b975c62e37378e75c083bf8370d75d65e08fd25f3d843",
@@ -4433,6 +4433,16 @@
           "behavior": "Restore scope annotations from independently acquired frozen task bytes only after verifying every public task contract, source hash and bound reference text; scoring and acceptance rules are unchanged.",
           "tests": [
             "tests/benchmarks/webfetch/test_annotation_restore.py"
+          ]
+        },
+        {
+          "modules": [
+            "versions.py"
+          ],
+          "behavior": "Validate the separately versioned category-balanced cohort without adding its population to the frozen historical catalog. Corrupted cohort files still fail validation.",
+          "tests": [
+            "tests/benchmarks/webfetch/test_release_versions.py::test_shipped_catalog_retains_registered_task_suites_without_counting_annotations",
+            "tests/benchmarks/webfetch/test_release_versions.py::test_published_catalog_rejects_changed_population_rules_or_reference_bindings"
           ]
         }
       ]

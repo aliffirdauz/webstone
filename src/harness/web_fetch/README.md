@@ -26,11 +26,13 @@ Profiles inherit the original blocked-page and navigation constraints. They requ
 an existing full-page ordered-tree acceptance contract require separate tree
 annotations and are rejected by this scope selector.
 
-For new runs, use the locked `source-corrected-530` suite and its approved
-external inputs:
+For new runs, use the `default_dataset` suite selected by the
+[Web Fetch data lock](../benchmarks/data-lock.json). The selected Hugging Face
+snapshot includes the complete `dataset.json` and its hash-bound input manifest.
+Use that suite's directory as the export source:
 
 ```bash
-uv run --frozen lexbench-webfetch export --suite source-corrected-530 --source <approved-input-directory> --output <new-directory>
+uv run --frozen lexbench-webfetch export --suite <selected-suite> --source <downloaded-suite-directory> --output <new-directory>
 uv run --frozen webstone validate --dataset <new-directory>/dataset.json --content-scope main
 ```
 

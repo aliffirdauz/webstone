@@ -258,7 +258,7 @@ def test_new_plan_freezes_one_url_for_every_participant(home, tmp_path):
     source = tmp_path / "binding.json"
     source.write_text(json.dumps(value), encoding="utf-8")
     methods = [
-        name for name in METHODS.names() if name not in {"firecrawl-parse-json", "zyte-custom"}
+        name for name in METHODS.names() if not METHODS.get(name).requires_custom_schema
     ]
     options = {
         method: {

@@ -2,10 +2,11 @@
 
 import json
 from copy import deepcopy
+from decimal import Decimal
 
 import pytest
 
-from harness.record_io import canonical_json_sha256
+from harness.record_io import canonical_json_sha256, json_dumps, precise_float
 from harness.web_extract import publication
 from harness.web_extract.pipeline import digest, execution_identity, read_json, save_json
 
@@ -35,6 +36,8 @@ def dataset_pin(home, case_ids=("page",)):
 
 _NATIVE_MODES = ["full-cohort-progress", "field-extraction-cohort"]
 _NATIVE_DAMAGES = [
+    "precise-native",
+    "rounded-native",
     "public-envelope",
     "original-envelope",
     "http-status",
@@ -98,6 +101,8 @@ def test_release_binds_native_execution_and_accepts_privacy_projection(
             "parameters": {"waitUntil": "domcontentloaded", "timeout": 30000},
         },
     }
+    if damage in {"precise-native", "rounded-native"}:
+        row["response"]["precise"] = Decimal("1.0000000000000000001")
     if damage == "missing-delivery":
         row.pop("http_status")
         row.pop("compatibility")
@@ -133,7 +138,7 @@ def test_release_binds_native_execution_and_accepts_privacy_projection(
             *inventory["calls"],
         ]
         (run / "calls.journal.jsonl").write_text(
-            "".join(json.dumps(v) + "\n" for v in inventory["physical_calls"]), encoding="utf-8"
+            "".join(json_dumps(v) + "\n" for v in inventory["physical_calls"]), encoding="utf-8"
         )
     save_json(run / "manifest.json", inventory)
     pin = dataset_pin(home, ("page", "other") if segments else ("page",))
@@ -165,7 +170,7 @@ def test_release_binds_native_execution_and_accepts_privacy_projection(
                 original["method"] + ":" + original["case_id"]: {
                     "execution_sha256": execution_identity(original),
                     "native_response_sha256": digest(
-                        json.dumps(
+                        json_dumps(
                             original["response"], sort_keys=True, ensure_ascii=False
                         ).encode()
                     ),
@@ -199,12 +204,12 @@ def test_release_binds_native_execution_and_accepts_privacy_projection(
     public_row = {**row, "physical_attempts": [previous, row]} if retry else row
     public, _ = project_evidence_view(
         "public-evidence/native-row.json",
-        json.dumps(redact_account_endpoint(public_row)).encode(),
+        json_dumps(redact_account_endpoint(public_row)).encode(),
         role="native_response",
         content_format="json",
         host_names=publication_host_names(),
     )
-    projected = json.loads(public)
+    projected = json.loads(public, parse_float=precise_float)
     assert projected["response"] != row["response"]  # A real local-path redaction.
     assert "/accounts/[REDACTED]/" in projected["request"]["endpoint"]
     assert "/accounts/private-account-id/" in row["request"]["endpoint"]
@@ -218,10 +223,10 @@ def test_release_binds_native_execution_and_accepts_privacy_projection(
     if segments:
         second_view, _ = project_evidence_view(
             "public-evidence/native-row.json",
-            json.dumps(redact_account_endpoint(originals[1]), ensure_ascii=False).encode(),
+            json_dumps(redact_account_endpoint(originals[1]), ensure_ascii=False).encode(),
             role="native_response", content_format="json", host_names=publication_host_names(),
         )
-        views["other"] = json.loads(second_view)
+        views["other"] = json.loads(second_view, parse_float=precise_float)
     save_json(path, views)
     public_audit, _ = project_evidence_view(
         "public-evidence/audit.json",
@@ -283,10 +288,13 @@ def test_release_binds_native_execution_and_accepts_privacy_projection(
         save_json(path, {"page": projected})
         verify_completion_audit(report, profile, home=home)
         return
-    if damage is None:
+    if damage in {None, "precise-native"}:
         return
     before = normalize(row["method"], projected["response"], schema={})
-    if damage == "public-envelope":
+    if damage == "rounded-native":
+        projected["response"]["precise"] = 1.0
+        save_json(path, {"page": projected})
+    elif damage == "public-envelope":
         projected["response"]["message"] = "substituted metadata"
         save_json(path, {"page": projected})
     elif damage == "coerced-type":

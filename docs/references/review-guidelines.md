@@ -306,6 +306,7 @@ The repository owner set these rules across review sessions. They apply to every
 - A change that can move a score must state its version impact under `docs/releases.md`. A changed scorer never ships under an already released version.
 - A Web Fetch report must rank. A small lead is shown as an n-task lead or a shared place.
 - Keep credentials, internal hostnames and personal data out of the public repository. Evaluation credentials go in `.env`, with names only in `.env.example`; publishing tokens follow `docs/report-hosting.md`.
+- Check project-authored instructions, skills, examples and dependency declarations for publicly accessible prerequisites. Describe supported public APIs and artifacts directly; reject workflow references that require organization-specific knowledge.
 - Apply `CONTRIBUTING.md#text-language`. Do not flag or translate datasets, web content or evidence kept in their original language.
 
 **PR hygiene to check**

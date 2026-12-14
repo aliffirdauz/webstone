@@ -363,7 +363,7 @@ def test_interrupted_finalization_resumes_without_repeating_provider_calls(tmp_p
 
 @pytest.mark.parametrize(
     "field,value",
-    [("timeout_seconds", 60), ("quality_retries", 1), ("access_retries_after_repair", 0)],
+    [("quality_retries", 1), ("access_retries_after_repair", 0)],
 )
 def test_unsupported_frozen_policy_fails_before_collection(tmp_path, field, value):
     profile = tmp_path / "plan.json"
@@ -979,7 +979,7 @@ def test_aggregation_reconciles_retry_history_and_final_selection(tmp_path, muta
 
 
 @pytest.mark.parametrize("wire", ["json", "text"])
-def test_zyte_basic_encoding_is_removed_from_retained_response(tmp_path, wire):
+def test_zyte_basic_encoding_is_retained_privately_and_removed_from_public_view(tmp_path, wire):
     import base64
     import json
 
@@ -999,14 +999,19 @@ def test_zyte_basic_encoding_is_removed_from_retained_response(tmp_path, wire):
         row = provider_call("zyte-product", "<html>frozen</html>", "https://example.org")
         path = tmp_path / "retained.json"
         save_json(path, row)
-    assert encoded not in path.read_text(encoding="utf-8") and secret not in path.read_text(
-        encoding="utf-8"
-    )
-    assert "[REDACTED]" in json.dumps(read_json(path))
+        from harness.web_extract.pipeline import redact
+
+        public = redact(row)
+    assert row["response_text"].encode() == body
+    assert encoded not in json.dumps(public) and secret not in json.dumps(public)
+    assert path.stat().st_mode & 0o777 == 0o600
+    assert "[REDACTED]" in json.dumps(public)
+    assert read_json(path)["response_text"] == row["response_text"]
 
 
-def test_zyte_basic_encoding_is_removed_from_checkpointed_transport_errors(tmp_path):
+def test_zyte_basic_encoding_is_private_and_omitted_from_public_transport_errors(tmp_path):
     import base64
+    import json
 
     from harness.web_extract.pipeline import read_json
 
@@ -1024,10 +1029,15 @@ def test_zyte_basic_encoding_is_removed_from_checkpointed_transport_errors(tmp_p
     calls = list((target / "calls").glob("*.json"))
     assert len(calls) == 3
     for path in calls:
-        assert encoded not in path.read_text(encoding="utf-8") and secret not in path.read_text(
-            encoding="utf-8"
-        )
-        assert read_json(path)["error"] == "Basic [REDACTED]"
+        from harness.web_extract.report import project_evidence_view
+
+        row = read_json(path)
+        assert row["error"] == "Basic " + encoded
+        assert row["publication_redactions"]
+        public, _ = project_evidence_view("public-evidence/transport.json", path.read_bytes(),
+            role="native_response", content_format="json")
+        assert encoded.encode() not in public and secret.encode() not in public
+        assert json.loads(public)["error"] == "Basic [REDACTED]"
 
 
 @pytest.mark.parametrize(
@@ -1675,7 +1685,8 @@ def test_quotation_validation_failure_is_retained_without_stopping_or_retrying(t
         (403, {"success": False, "error": "Download failed: forbidden"}, None),
         (429, {"success": False, "error": "Target page mentions credits"}, None),
         (200, {"success": False, "error": "session expired"}, None),
-        (200, {"success": False, "error": "ValidationError after extracting quotation marks"}, None),
+        (200, {"success": False, "error": "ValidationError after extracting quotation marks"},
+         None),
         (200, {"success": False, "error": "Failed to extract quotations"}, None),
         (200, {"success": False, "error": "Failed to extract an aliquota field"}, None),
         (200, {"success": False, "error": "Quota exceeded"}, "quota_or_permission"),

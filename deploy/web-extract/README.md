@@ -232,3 +232,12 @@ derivative must be assessed as such; an HTTP wrapper alone is not a license
 exemption. Obtain separate permission from the rights holder if you cannot meet
 the applicable AGPL terms. See the [upstream license distinction](https://github.com/firecrawl/firecrawl#license)
 and the [GNU network-use explanation](https://www.gnu.org/licenses/gpl-faq.html.en#UnreleasedModsAGPL).
+
+
+The native service image installs the headless Chromium version selected by its
+locked Playwright dependency. Crawl4AI uses that SDK-default browser; installing
+only the system Chromium is insufficient for its default launch path. For a live
+URL cohort, select `SCRAPEGRAPH_INPUT_MODE=url`. Omit
+`CRAWL4AI_APPLY_CHUNKING` to retain the SDK default, or explicitly export `false`
+for a separately declared no-chunking cohort. The Compose environment passes the
+optional override through without changing the SDK default when unset.

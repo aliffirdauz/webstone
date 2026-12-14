@@ -41,7 +41,7 @@ def test_module_entry_point_lists_every_command_without_loading_owners(tmp_path)
 
 OWNER_OPTIONS = {
     "run": "--benchmark",
-    "seeds": "--evidence", "expert-seeds": "--repairs", "promote": "--receipt",
+    "seeds": "--evidence", "promote": "--receipt",
     "catalog-report": "--portable-suite", "audit-readiness": "--results",
     "dataset-revision": "--corrections", "check": "--profile", "visual": "--receipt",
 }

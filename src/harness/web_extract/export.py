@@ -17,7 +17,7 @@ from harness.results.export import (
     submission,
 )
 from harness.web_extract.analysis import field_results
-from harness.web_extract.call_records import validate_calls
+from harness.web_extract.call_records import response_delivered, validate_calls
 from harness.web_extract.dataset import benchmark_config
 from harness.web_extract.pipeline import digest, read_json, score_rows, validate_dataset
 from harness.web_extract.report import completion_bundle
@@ -71,7 +71,7 @@ def _scored(row: dict[str, Any]) -> dict[str, Any]:
     return {"schema": SCORED_RESULT.id, "method": row["method"], "case": row["case_id"],
             "elapsed_ms": None if elapsed is None else 1000 * elapsed,
             "evidence": row["_evidence"],
-            "passed": row.get("http_status") == 200
+            "passed": response_delivered(row)
             and row.get("compatibility") == "structured_output",
             "row": row}
 

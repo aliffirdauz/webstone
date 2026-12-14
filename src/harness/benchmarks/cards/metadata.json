@@ -411,6 +411,7 @@
   },
   "web-extract-queries": {
     "pretty_name": "LexBench-Web-Extract",
+    "definitions_check": "harness.web_extract.queries:validate_distribution",
     "repo_id": "Lexmount/LexBench-Web-Extract",
     "license": "apache-2.0",
     "tags": ["benchmark", "evaluation", "webstone", "web-extract", "structured-data-extraction"],

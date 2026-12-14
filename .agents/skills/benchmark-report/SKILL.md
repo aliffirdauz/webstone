@@ -13,7 +13,7 @@ For unattended evaluations, use the registered `webstone workflow` owner and an 
 
 Read the repository's `AGENTS.md` first. Project rules override this general skill. Before changing a benchmark, read [evaluation design](references/evaluation-design.md). Before reviewing scores or deciding whether to rerun, read [audit and revision](references/audit-and-revision.md). Before building or publishing a report, read [report and release](references/report-and-release.md) and [presentation quality](references/presentation-quality.md).
 
-For benchmark development, source acquisition and annotation, use the [Webstone authoring workflow](../webstone/SKILL.md#develop-and-annotate-benchmarks). It covers interactive browser fallback and the distinct annotation targets for each track.
+Benchmark contributions use the public [dataset proposal workflow](../webstone/SKILL.md#update-datasets). Include independent references and accepted/rejected controls through the supported public preparation and scoring APIs.
 
 Before expensive collection, follow the shared [execution contract](../../../docs/benchmark-execution.md).
 Plan dependent stages and shared resources, measure a bounded readiness/throughput
@@ -23,6 +23,12 @@ or repeated initialization before a full run. New tracks must register an execut
 owner and behavior tests alongside their report template.
 
 Before writing report HTML, resolve the track through `scripts/report_template.py`. Inspect the maintained implementation and its pinned example. Reuse that implementation and its release checks; a different cohort or diagnostic evidence state calls for a data adapter or explicit mode. If no track fits, create the smallest reusable renderer with a synthetic runnable example and behavioral checks, then register it in `configs/report-templates.json`. Improve the owning template and this skill from demonstrated gaps, without embedding run-specific prose or copying old measurements. A report must carry the selected template identity and input hashes so its release check can detect a bypass.
+
+For CAPTCHA benchmark-selection studies, use the maintained report's external
+`study.json` chart input (see `examples/captcha/README.md`). Show independent
+sample counts separately from repeated visits and training populations; retain
+per-panel units, source attribution and matched protocol boundaries. The release
+check must verify displayed chart values and geometry against the bound study.
 
 Track-specific report rules live in the guides that `AGENTS.md` lists: Web Fetch cohort, diagnostic, local-audit and oversized-report rules in the [Web Fetch guide](../../../src/harness/web_fetch/README.md#certified-cohorts-and-report-builds), Search relevance, SERP and comparison rules in the [Web Search guide](../../../src/harness/web_search/README.md).
 
@@ -108,3 +114,26 @@ benchmark’s primary quality measures and denominator visible in the home compa
 do not replace them with a narrow diagnostic or hide them inside disclosure controls.
 Reorganization must account for each substantive finding, calculation and evidence
 entry before retiring a section.
+
+
+For frozen Web Extract query comparisons, use the maintained query renderer's
+`saved_query_runs` composition and preserve each source's measured values and
+review scope. Validate exact request and reference hashes across editions. The
+saved-only presentation path may retain a historical evaluator while acquisition
+continues to require the runtime evaluator. Dataset inventories must expose full
+queries, schemas and references and pass the semantic task-detail release gate.
+
+Web Extract query reports with per-case detail inputs must use the maintained
+`query_details` reader and the existing report shell. Result links target the
+selected method on the case page. Verify the original answer, reference, scoring
+boundary, execution receipt and saved review scope; distinguish unavailable source
+files from empty answers. Apply the shared post-score evidence projection and
+retain original/public hashes. The release gate must reject wrong answers,
+verdicts, missing method panels, broken targets and missing error evidence even
+when distributable file hashes were refreshed. Check usable element widths during
+responsive browser tests; absence of horizontal overflow alone is insufficient.
+
+Keep a consistent reference-review location on case pages; state when no case-specific
+review is recorded instead of displaying empty JSON fields. Summarize matching
+scoring rechecks and retain their complete records behind a disclosure. Put failure
+context before long answers and keep matching-field comparisons collapsed.

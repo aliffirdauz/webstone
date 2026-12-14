@@ -189,15 +189,26 @@ def _https(value: Any) -> bool:
         return False
 
 
-def _public_evidence(value: Any) -> bool:
-    if not _https(value):
+def public_evidence_url(value: Any) -> bool:
+    """Whether a source URL uses public DNS and contains no URL authentication."""
+    if not _https(value) or "\\" in value or any(ord(c) <= 32 or ord(c) == 127 for c in value):
         return False
-    host = urlsplit(value).hostname.lower().rstrip(".")
+    try:
+        parsed = urlsplit(value)
+        _ = parsed.port
+        if parsed.username is not None or parsed.password is not None:
+            return False
+        host = parsed.hostname.encode("idna").decode("ascii").lower().rstrip(".")
+    except (ValueError, UnicodeError):
+        return False
     return (
         "." in host
+        and all(re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label)
+                for label in host.split("."))
+        and re.fullmatch(r"(?:[a-z]{2,63}|xn--[a-z0-9-]{2,59})", host.rsplit(".", 1)[1])
         and ":" not in host
         and not re.fullmatch(r"\d+\.\d+\.\d+\.\d+", host)
-        and not re.search(r"(^|\.)(localhost|local|internal|test|invalid)$", host)
+        and not re.search(r"(^|\.)(localhost|local|internal|lan|home|test|invalid)$", host)
     )
 
 
@@ -235,7 +246,7 @@ def preflight(report: dict, catalog: dict, provider_urls: dict[str, str] | None 
         raise SubmissionError(
             "Provide an English datasetDifference explaining the evaluated scope."
         )
-    if not isinstance(report.get("source"), dict) or not _public_evidence(
+    if not isinstance(report.get("source"), dict) or not public_evidence_url(
         report["source"].get("url")
     ):
         raise SubmissionError(
@@ -328,7 +339,7 @@ class ResultsClient:
             DEFAULT_WEBSITE if self.repository == DEFAULT_REPOSITORY else None
         )
         if self.website and (
-            not _public_evidence(self.website)
+            not public_evidence_url(self.website)
             or urlsplit(self.website).query
             or urlsplit(self.website).fragment
         ):

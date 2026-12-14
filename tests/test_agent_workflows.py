@@ -19,7 +19,7 @@ def test_discovery_reads_selected_pins_without_fetching(monkeypatch, capsys, tmp
     monkeypatch.chdir(tmp_path)
     output = json.loads(invoke(["tracks"], monkeypatch, capsys))
     assert {track["name"] for track in output["tracks"]} == {
-        "Web Fetch", "Web Search", "Web Extract", "Browser Trajectory Replay", "Browser Use"}
+        "Web Fetch", "Web Search", "Web Extract", "Browser Trajectory Replay", "Browser Use", "CAPTCHA"}
     from importlib.resources import files
 
     lock = json.loads((files("harness.benchmarks") / "data-lock.json").read_text(encoding="utf-8"))

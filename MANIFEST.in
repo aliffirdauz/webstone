@@ -19,3 +19,6 @@ recursive-include src/harness/web_search/assets *.css *.js
 
 recursive-include src/harness/web_extract/assets *.css *.js
 recursive-include src/harness/web_extract *.mjs
+
+recursive-include src/harness/captcha *.json
+recursive-include src/harness/captcha/assets *.css *.js

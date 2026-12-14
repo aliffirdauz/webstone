@@ -4,6 +4,7 @@ RUN pip install --no-cache-dir uv==0.7.8
 WORKDIR /app
 COPY deploy/web-extract/pyproject.toml deploy/web-extract/uv.lock ./
 RUN uv sync --frozen --no-dev
+RUN uv run --frozen python -m playwright install chromium --only-shell
 COPY deploy/web-extract/app.py ./
 COPY src/harness ./harness
 ENV PYTHONPATH=/app CHROME_PATH=/usr/lib/chromium/chromium PORT=8080

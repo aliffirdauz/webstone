@@ -13,6 +13,7 @@ from pathlib import Path
 from bs4 import BeautifulSoup
 
 from harness.review_runner import ReviewerSessions, validate_schema
+from harness.web_extract.call_records import response_delivered
 from harness.web_extract.dataset import review_prompt
 from harness.web_extract.messages import message
 from harness.web_extract.pipeline import (
@@ -1276,7 +1277,7 @@ def assemble_record(
         )
         if current != native["normalized_fields"]:
             raise ValueError("Record projection changed after independent review")
-        prediction = (current or {}) if row.get("http_status") == 200 else {}
+        prediction = (current or {}) if response_delivered(row) else {}
         predictions[method][cid] = prediction
         fields = record_field_results(
             references[cid],

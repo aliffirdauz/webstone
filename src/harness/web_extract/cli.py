@@ -115,6 +115,10 @@ def build_parser(prog=None):
     p.add_argument(
         "--execution-purpose", choices=("quality", "latency", "throughput"), default="quality"
     )
+    p.add_argument("--timeout-seconds", type=int, default=120,
+                   help="Frozen wall-clock budget for every extraction call")
+    p.add_argument("--minimum-call-interval-seconds", type=float, default=0,
+                   help="Minimum start spacing shared by calls in each method lane")
     p.add_argument("--serial-reason", default="Isolated per-provider collection",
                    help="Reason for selecting one in-flight call")
     p.add_argument(
@@ -342,6 +346,8 @@ def main(argv=None, *, prog=None):
                 args.output,
                 snapshots=args.snapshots,
                 concurrency=args.concurrency,
+                timeout_seconds=args.timeout_seconds,
+                min_call_interval=args.minimum_call_interval_seconds,
                 execution_purpose=args.execution_purpose,
                 serial_reason=args.serial_reason,
                 require_execution_assessment=True,

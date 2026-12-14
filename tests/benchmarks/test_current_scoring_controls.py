@@ -22,3 +22,13 @@ def test_consolidated_code_matches_its_migration_and_correction_bindings():
                 validate_revision_controls(correction)
             else:
                 assert set(correction.get('regression_ids', [])) <= controls.keys()
+
+
+def test_source_wording_and_quote_author_controls_use_the_public_scorer():
+    from lexbench_webfetch.scoring_regressions import check_scoring_regressions
+
+    controls = json.loads(files('harness.benchmarks').joinpath('scoring-regressions.json').read_bytes())['cases']
+    identifiers = [row['id'] for row in controls if row['id'].startswith(
+        ('source-plan-label-', 'quote-author-association-'))]
+    assert len(identifiers) == 8
+    assert check_scoring_regressions(identifiers) == identifiers

@@ -34,7 +34,7 @@ def test_shipped_catalog_retains_registered_task_suites_without_counting_annotat
 
 @pytest.fixture
 def synthetic_catalog(tmp_path, monkeypatch):
-    """A catalog over two synthetic suites and one annotation cohort; validation is stubbed."""
+    """A historical catalog plus separately versioned cohorts; validation is stubbed."""
     from lexbench_webfetch import benchmark
     from lexbench_webfetch.scoring import SCORING_SOURCE_SHA256
     suites = [{"id": name, "dataset_id": name, "directory": name, "case_count": 1,
@@ -42,7 +42,8 @@ def synthetic_catalog(tmp_path, monkeypatch):
     cohort = {**suites[0], "id": "alpha-annotations", "kind": "annotation_cohort",
               "source_population": "alpha"}
     corrected = {**suites[1], "id": "beta-corrected", "kind": "source_corrected_cohort"}
-    registered = {"suites": [*suites, cohort, corrected]}
+    balanced = {**suites[0], "id": "category-balanced", "kind": "category_balanced_cohort"}
+    registered = {"suites": [*suites, cohort, corrected, balanced]}
     invalid = set()
 
     def validate(identifier):
@@ -64,7 +65,7 @@ def synthetic_catalog(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("change", [
     "omitted_suite", "count", "reference", "scorer", "tag", "extra_task_suite",
-    "corrupt_annotation", "corrupt_corrected_cohort",
+    "corrupt_annotation", "corrupt_corrected_cohort", "corrupt_balanced_cohort",
 ])
 def test_published_catalog_rejects_changed_population_rules_or_reference_bindings(
         tmp_path, change, synthetic_catalog):
@@ -85,12 +86,15 @@ def test_published_catalog_rejects_changed_population_rules_or_reference_binding
         registered["suites"].append({**registered["suites"][0], "id": "extra-tasks"})
     elif change == "corrupt_annotation":
         invalid.add("alpha-annotations")
-    else:
+    elif change == "corrupt_corrected_cohort":
         invalid.add("beta-corrected")
+    else:
+        invalid.add("category-balanced")
     path.write_text(json.dumps(release), encoding="utf-8")
     expected = {"tag": "tag differs", "scorer": "scoring source changed",
                 "corrupt_annotation": "Changed suite file",
-                "corrupt_corrected_cohort": "Changed suite file"}.get(
+                "corrupt_corrected_cohort": "Changed suite file",
+                "corrupt_balanced_cohort": "Changed suite file"}.get(
         change, "task or frozen reference bindings changed")
     with pytest.raises(ValueError, match=expected):
         catalog_release(path)

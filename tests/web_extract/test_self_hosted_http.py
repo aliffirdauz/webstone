@@ -528,7 +528,7 @@ def test_keepalive_retains_a_worker_timeout_as_a_failed_json_result(client):
     payload = response.json()
     assert payload["success"] is False
     assert payload["http_status"] == 504
-    assert payload["error"] == "Native extraction exceeded 110 seconds"
+    assert payload["error"] == "Native extraction exceeded 120 seconds"
     worker.assert_called_once()
 
 
@@ -547,10 +547,10 @@ def test_supervisor_deadline_returns_gateway_timeout_in_both_http_modes(client, 
         assert response.status_code == 200
         assert response.json()["http_status"] == 504
         assert response.json()["success"] is False
-        assert response.json()["error"] == "Native extraction exceeded 110 seconds"
+        assert response.json()["error"] == "Native extraction exceeded 120 seconds"
     else:
         assert response.status_code == 504
-        assert response.json()["detail"] == "Native extraction exceeded 110 seconds"
+        assert response.json()["detail"] == "Native extraction exceeded 120 seconds"
     worker.assert_called_once()
 
 
@@ -849,3 +849,62 @@ def test_identity_dns_deadline_kills_the_resolver_process(tmp_path, monkeypatch)
     assert pid_file.exists(), "The real child must reach the blocked resolver"
     assert not psutil.pid_exists(int(pid_file.read_text(encoding="utf-8")))
     assert not bytecode.exists(), "Identity checks must not rewrite the bound runtime's bytecode"
+
+
+@pytest.mark.parametrize("keepalive", [False, True])
+@pytest.mark.parametrize("phase", ["navigation", "extraction", "extractor_close", "browser_close"])
+def test_worker_exception_keeps_phase_and_calls_through_http(client, monkeypatch, phase, keepalive):
+    secret = "synthetic-private-model-key"
+    monkeypatch.setenv("EXTRACTION_MODEL_API_KEY", secret)
+    script = (
+        "from harness.web_extract import self_hosted as service\n"
+        "def fail(value):\n"
+        f"    with service._native_phase({phase!r}, "
+        f"{{'model_calls': [{{'answer': 'retained', 'credential': {secret!r}}}]}}):\n"
+        "        raise RuntimeError('original native failure')\n"
+        "service.worker = fail\n"
+        "service.worker_main()\n"
+    )
+    completed = run_worker({}, command=[sys.executable, "-c", script])
+    assert completed.returncode != 0
+    assert "RuntimeError: original native failure" in completed.stderr
+    assert json.loads(completed.stdout)["native_context"]["phase"] == phase
+    with patch("harness.web_extract.self_hosted.run_worker", return_value=completed):
+        response = client.post(
+            "/extract/stagehand" + ("?keepalive=true" if keepalive else ""),
+            json=BODY, headers=AUTH,
+        )
+    payload = response.json()
+    assert response.status_code == 200
+    assert payload["success"] is False and payload["data"] is None
+    assert "RuntimeError: original native failure" in payload["error"]
+    assert payload["native_context"] == {
+        "phase": phase,
+        "model_calls": [{"answer": "retained", "credential": "[REDACTED]"}],
+    }
+    assert secret not in response.text
+
+
+@pytest.mark.parametrize("secret", ['quoted"key', r"back\slash-key", "line\nbreak-key", "私有密钥"])
+@pytest.mark.parametrize("keepalive", [False, True])
+def test_failure_context_redacts_decoded_and_nested_credentials(
+        client, monkeypatch, secret, keepalive):
+    monkeypatch.setenv("EXTRACTION_MODEL_API_KEY", secret)
+    context = {"phase": "extraction", "model_calls": [{
+        secret: secret, "nested": [secret, json.dumps({"key": secret})], "ordinary": "retained",
+    }]}
+    completed = subprocess.CompletedProcess([], 1, json.dumps({"native_context": context}),
+                                            "original extraction failure")
+    with patch("harness.web_extract.self_hosted.run_worker", return_value=completed):
+        response = client.post(
+            "/extract/stagehand" + ("?keepalive=true" if keepalive else ""),
+            json=BODY, headers=AUTH,
+        )
+    payload = response.json()
+    assert payload["success"] is False and payload["error"] == "original extraction failure"
+    record = payload["native_context"]["model_calls"][0]
+    assert record == {
+        "[REDACTED]": "[REDACTED]",
+        "nested": ["[REDACTED]", json.dumps({"key": "[REDACTED]"})],
+        "ordinary": "retained",
+    }

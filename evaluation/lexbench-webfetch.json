@@ -2,7 +2,7 @@
   "schema_version": 1,
   "kind": "huggingface_benchmark_binding",
   "repository": "https://huggingface.co/datasets/Lexmount/LexBench-Web-Fetch",
-  "revision": "69d237b7e412334ee0bf887fc788fb9faa1a3eb2",
+  "revision": "847bc59008428e44238334ceb0c7ec529cea9834",
   "ownership": {
     "benchmark": "Task populations, task model, acceptance scoring, file checks, compiler and frozen definitions",
     "harness": "Execution, reference lifecycle, evidence and reports"
@@ -13,9 +13,9 @@
       "dataset_id": "webfetch",
       "case_count": 150,
       "files": {
-        "tasks.json": "ae3aec6eab8d2d470cdeb18c4f80d238e5dd79e1108a729589b77a80fe869405",
         "dataset-catalog.json": "994fa53f7fc7c3170692a7bb493ebc5af9ad8ffb5b576c022fa123e6e6fb3838",
-        "source-inputs.json": "c202abc4624811b938a837402bbaf0ecbe716e375fbca70567346d2edb3b1708"
+        "source-inputs.json": "c202abc4624811b938a837402bbaf0ecbe716e375fbca70567346d2edb3b1708",
+        "tasks.json": "ae3aec6eab8d2d470cdeb18c4f80d238e5dd79e1108a729589b77a80fe869405"
       },
       "benchmark_directory": "src/lexbench_webfetch/definitions/evaluation",
       "historical_directory": "evaluation",
@@ -26,9 +26,9 @@
       "dataset_id": "popular-sites",
       "case_count": 100,
       "files": {
-        "tasks.json": "82859ffb301740bcf38fee4fe87a675e8fb21af8dd660f92f74e4cbaede35b33",
         "dataset-catalog.json": "f2b9dfb550230cdf8dbbba544d58158ac957620c1d064173790ead70754c178d",
-        "source-inputs.json": "32c31cfd5458a1dfe06d370fc2411a1eea5d1a05da8ef88e0dcd4fd3b0f3c810"
+        "source-inputs.json": "32c31cfd5458a1dfe06d370fc2411a1eea5d1a05da8ef88e0dcd4fd3b0f3c810",
+        "tasks.json": "82859ffb301740bcf38fee4fe87a675e8fb21af8dd660f92f74e4cbaede35b33"
       },
       "benchmark_directory": "src/lexbench_webfetch/definitions/evaluation/popular-sites",
       "historical_directory": "evaluation/popular-sites",
@@ -39,9 +39,9 @@
       "dataset_id": "dynamic-qualified-100-moli-native-local-audit-20260924",
       "case_count": 100,
       "files": {
-        "tasks.json": "139c62a141183d305d8fa9c3658c546927731461d86aeba5ad3091649bd4ecd7",
         "dataset-catalog.json": "ca1572aa80fc2324b2f00800a79b053cfd584d1831ffb16e6906ae0981522c6c",
-        "source-inputs.json": "710f9c91705b29bb9e4aa15af97dcc856e64e406baa4b9966446408d7e3d26a8"
+        "source-inputs.json": "710f9c91705b29bb9e4aa15af97dcc856e64e406baa4b9966446408d7e3d26a8",
+        "tasks.json": "139c62a141183d305d8fa9c3658c546927731461d86aeba5ad3091649bd4ecd7"
       },
       "benchmark_directory": "src/lexbench_webfetch/definitions/evaluation/dynamic-content-100-moli-webfetch",
       "historical_directory": "evaluation/dynamic-content-100-moli-webfetch",
@@ -52,9 +52,9 @@
       "dataset_id": "risk-control-audited-100",
       "case_count": 100,
       "files": {
-        "tasks.json": "c67b60ccf5ee0b14e4e23b3efc282e625005f8e096f0bfc978772d312e8f50c2",
         "dataset-catalog.json": "52ec968b2ada26e5e061ccb25cbe4a73747539e556fa88f31bece6d7fb79b3cb",
-        "source-inputs.json": "c61d6825abbff2a92098592f83055347cd0b0101374794023046c0fd0323dd5f"
+        "source-inputs.json": "c61d6825abbff2a92098592f83055347cd0b0101374794023046c0fd0323dd5f",
+        "tasks.json": "c67b60ccf5ee0b14e4e23b3efc282e625005f8e096f0bfc978772d312e8f50c2"
       },
       "benchmark_directory": "src/lexbench_webfetch/definitions/evaluation/risk-control/current",
       "historical_directory": "evaluation/risk-control/current",
@@ -66,9 +66,9 @@
       "case_count": 100,
       "directory": "evaluation/articles",
       "files": {
-        "tasks.json": "171241ea0bf3cb3f9482de14a7201885733fa717af56d7ea2b28d86a4516a3bb",
         "dataset-catalog.json": "8e413e683c309674abf3d297df3f378e76d65ead1e2aa343828e4b0e1d90764a",
-        "source-inputs.json": "0d9c729f14dae8abb3323a2cf4734736c4733957c9d74d5484033d204642b91b"
+        "source-inputs.json": "0d9c729f14dae8abb3323a2cf4734736c4733957c9d74d5484033d204642b91b",
+        "tasks.json": "171241ea0bf3cb3f9482de14a7201885733fa717af56d7ea2b28d86a4516a3bb"
       },
       "historical_directory": "evaluation/articles",
       "benchmark_directory": "src/lexbench_webfetch/definitions/evaluation/articles"
@@ -106,11 +106,29 @@
       "files": {
         "annotation-provenance.json": "7b3e018249454852e22590443500c593841c14c8eed575f347df1049680f8c40",
         "dataset-catalog.json": "c704ebc06d1a9b5b5e8769bcca9bf91998749c3af2c0058b11e3d4baa7f0f34a",
-        "tasks.json": "88393c014fcfef5de983affaaf08ebad7938030210bea9a8907c3144b403f496",
-        "source-inputs.json": "bb490c5a5ff1ca4d31cbcbcce355878ba97bb926712fe4e917fdd46bd770fd2f"
+        "source-inputs.json": "bb490c5a5ff1ca4d31cbcbcce355878ba97bb926712fe4e917fdd46bd770fd2f",
+        "tasks.json": "88393c014fcfef5de983affaaf08ebad7938030210bea9a8907c3144b403f496"
       },
       "historical_directory": "evaluation/source-corrected-530",
       "benchmark_directory": "src/lexbench_webfetch/definitions/evaluation/source-corrected-530"
+    },
+    {
+      "case_count": 532,
+      "dataset_id": "webfetch-category-balanced",
+      "directory": "evaluation/category-balanced",
+      "files": {
+        "annotation-provenance.json": "2afeadc314c8cca23556020c08bac318a736d70c36caf25c1a0b3b340f6f3dd7",
+        "dataset-catalog.json": "955b8dac45f658bcb0cf5a7699ec9b37d427781e9e7e3db5bf2c019ddb96ef80",
+        "scoring-regressions.json": "ccf8d2f2ec47cd8f0e9b3d3c6e33ee76c791bb31d391d67764daaca8994aa65a",
+        "source-inputs.json": "fa9128396d6c8d7b9aeba52b1571bc0894bae849146b5378487d614233056da0",
+        "tasks.json": "7234b8d9742aaff47b08a9587d0ede8b697bc47a17e43d81acf16a995922d5de"
+      },
+      "id": "category-balanced",
+      "kind": "category_balanced_cohort",
+      "predecessor_revision": "3d59a5fd37932957b460a33b7e465257a63fcf46",
+      "predecessor_suite": "source-corrected-530",
+      "historical_directory": "evaluation/category-balanced",
+      "benchmark_directory": "src/lexbench_webfetch/definitions/evaluation/category-balanced"
     }
   ],
   "definition_files": {
@@ -139,5 +157,5 @@
     "annotation-revisions/serialization-20261021.json": "e0fe42179e584abb73782cbc459f521cab9cb09d3442de1ec4a6ff54d1b1235a",
     "benchmark-release.json": "c80a1e8cedc371b15c247957ebb99f4b523cf91a598c40b8d2b75086ed0492b1"
   },
-  "source_revision": "65a3f2a2252ad79614aa3536a2eba4510b63dff6"
+  "source_revision": "31fd629749024d2c44d10c00c45d56146af2a1d6"
 }

@@ -1,0 +1,170 @@
+/* Webstone leaderboard layout and palette, referenced against
+   lexmount/webstone-site@928ac6ba12bed35195323bacaf5dfaecc9ea6fc8
+   (web/app/globals.css). The report keeps its shared navigation and tables. */
+html:not([data-theme="dark"]) body:has(.query-sidebar) {
+    --bg: #fcfdfb;
+    --panel: #fff;
+    --panel2: #f7faf6;
+    --ink: #202020;
+    --muted: #53635a;
+    --line: #e1e9df;
+    --accent: #245840;
+    --accent-soft: #eaf4ee;
+    --success-bg: #eaf4ee;
+}
+
+body:has(.query-sidebar) {
+    --sidebar-width: 240px;
+    --page-inset: 42px;
+    display: grid;
+    grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr auto;
+    min-height: 100vh;
+    font: 14px/1.65 "Helvetica Neue", "PingFang SC", "Hiragino Sans GB", sans-serif;
+    -webkit-font-smoothing: antialiased;
+}
+
+.query-sidebar {
+    position: sticky;
+    top: 0;
+    grid-row: 1 / -1;
+    align-self: start;
+    height: 100vh;
+    padding: 29px 18px;
+    overflow-y: auto;
+    background: var(--panel2);
+    border-right: 1px solid var(--line);
+}
+
+.query-sidebar a { display: block; text-decoration: none; }
+.query-sidebar a:hover { text-decoration: underline; }
+.query-sidebar .query-brand {
+    padding: 0 9px;
+    color: var(--ink);
+    font-size: 21px;
+    font-weight: 650;
+    letter-spacing: -.9px;
+}
+.query-sidebar p {
+    margin: 51px 12px 15px;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 650;
+    letter-spacing: 1.2px;
+    text-transform: uppercase;
+}
+.query-sidebar .query-track {
+    padding: 12px;
+    border-radius: 7px;
+    color: var(--accent);
+    background: var(--accent-soft);
+    font-weight: 600;
+}
+.query-sidebar .query-leaderboard { padding: 12px; color: var(--muted); }
+
+.query-sidebar ~ :is(.page-head, .shell-top, main, footer) {
+    grid-column: 2;
+    width: 100%;
+    min-width: 0;
+    max-width: 1600px;
+    padding-inline: var(--page-inset);
+}
+.query-sidebar ~ .page-head {
+    grid-row: 1;
+    padding-block: 34px 22px;
+    border-bottom: 1px solid var(--line);
+}
+.query-sidebar ~ .page-head .eyebrow {
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 650;
+    letter-spacing: 1.3px;
+}
+.query-sidebar ~ .page-head h1 { margin: 8px 0; font-size: 30px; font-weight: 600; }
+.query-sidebar ~ .page-head .notice {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+}
+.query-sidebar ~ .shell-top {
+    grid-row: 2;
+    position: static;
+    margin: 0 auto;
+    background: transparent;
+    border: 0;
+}
+.query-sidebar ~ .shell-top .shell-nav {
+    padding: 0;
+    gap: 14px;
+    border-bottom: 1px solid var(--line);
+}
+.query-sidebar ~ .shell-top .shell-brand { display: none; }
+.query-sidebar ~ .shell-top .shell-links { gap: 20px; }
+.query-sidebar ~ .shell-top .shell-links a {
+    padding: 13px 0 11px;
+    border-bottom: 2px solid transparent;
+    border-radius: 0;
+}
+.query-sidebar ~ .shell-top .shell-links a[aria-current] {
+    background: transparent;
+    color: var(--accent);
+    border-bottom-color: var(--accent);
+}
+.query-sidebar ~ main { grid-row: 3; align-self: start; padding-top: 0; }
+.query-sidebar ~ main h2 { color: var(--accent); font-size: 23px; }
+.query-sidebar ~ main :is(.comparison-table, [data-operating-metrics] table) {
+    min-width: 825px;
+}
+.query-sidebar ~ footer { grid-row: 4; }
+
+@media (max-width: 1000px) {
+    body:has(.query-sidebar) { --sidebar-width: 192px; --page-inset: 24px; }
+}
+@media (max-width: 700px) {
+    body:has(.query-sidebar) {
+        --page-inset: 16px;
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: auto auto auto 1fr auto;
+    }
+    .query-sidebar ~ :is(.page-head, .shell-top, main, footer) { grid-column: 1; }
+    .query-sidebar {
+        grid-area: 1 / 1;
+        position: static;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        height: auto;
+        padding: 12px var(--page-inset);
+        border: 0;
+        border-bottom: 1px solid var(--line);
+    }
+    .query-sidebar p { display: none; }
+    .query-sidebar .query-brand,
+    .query-sidebar .query-track,
+    .query-sidebar .query-leaderboard { padding: 4px 7px; }
+    .query-sidebar ~ .page-head { grid-area: 2 / 1; padding-block: 20px; }
+    .query-sidebar ~ .page-head h1 { font-size: 24px; }
+    .query-sidebar ~ .shell-top { grid-area: 3 / 1; }
+    .query-sidebar ~ .shell-top .shell-nav { flex-wrap: nowrap; }
+    .query-sidebar ~ .shell-top .shell-links { order: 0; flex: 1 1 0; margin: 0; }
+    .query-sidebar ~ .shell-top .shell-more { order: 1; }
+    .query-sidebar ~ .shell-top .shell-controls { margin-left: 0; }
+    .query-sidebar ~ main { grid-area: 4 / 1; }
+    .query-sidebar ~ footer { grid-area: 5 / 1; }
+}
+@media print {
+    body:has(.query-sidebar) { display: block; }
+    .query-sidebar { display: none; }
+}
+
+/* Case detail pages inherit the leaderboard shell and use bounded evidence panels. */
+[data-query-detail] [data-query-method] { border: 1px solid var(--line); border-radius: 10px; padding: 16px 20px; background: var(--panel); margin: 20px 0; }
+[data-query-detail] [data-query-method] > summary { font-weight: 650; font-size: 17px; }
+[data-query-detail] [data-query-actual] pre { max-height: 360px; }
+[data-query-detail] [data-query-field-checks] td { min-width: 120px; }
+[data-query-detail] [data-query-field-checks] pre { min-width: 160px; max-height: 260px; }
+[data-query-detail] [data-query-evidence-unavailable], [data-query-detail] [data-query-replay-warning] { border-left: 3px solid var(--accent); padding: 10px 14px; background: var(--accent-soft); }
+.query-detail-note { color: var(--muted); font-size: 13px; }

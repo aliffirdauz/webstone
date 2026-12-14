@@ -159,7 +159,7 @@
    }
   },
   "routes": [
-   "app.js f1aa89fad2783894aabd",
+   "app.js 730e828f83b8fd1332d3",
    "en/index.html 004bca1e880d0c57749c",
    "index.html 4df7b9d217d9cb156d68",
    "public-evidence/provenance/input-profile.json 85a23f5230a4318d2a73",
@@ -169,7 +169,7 @@
    "public-evidence/synthetic-success-<sha256>.json 7a6e0d031d79d7fff28e",
    "public-evidence/synthetic-success-<sha256>.json 88ca4f93fad69d16c156",
    "public-evidence/synthetic-success-<sha256>.json a5aa6fa77eaf01cb3389",
-   "report-manifest.json b64f62d7e641e7a92185",
+   "report-manifest.json d7cd7ae479e00f7feb43",
    "style.css e4bddd0147add02a1188",
    "webstone-version.json 561aadb67df5738a512b",
    "zh/accounts.html 06b208f96c428e783098",

@@ -142,6 +142,22 @@ def verify_bundled_data(source_root: Path, package_root: Path) -> None:
             raise ValueError('Bundled data differs from source: ' + relative)
 
 
+def verify_captcha_contracts() -> None:
+    """Installed clients can load historical and free-plan acquisition profiles."""
+    from harness.captcha.contract import pinned_contract
+
+    for revision in ("77b48923eef493769d79476dfead3e69ba4e487e",
+                     "659ed43d0d6a2ecf7172916483b5a27e6f5257f0"):
+        contract = pinned_contract({"revision": revision})
+        assert contract["revision"] == revision and len(contract["fixtures"]) == 7
+    try:
+        pinned_contract({"revision": "f" * 40})
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("Installed CAPTCHA client accepted an unregistered revision")
+
+
 def verify_report_assets(package_root: Path) -> None:
     """Installed renderers must load their stylesheets and scripts from the package."""
     from harness.trajectory_replay import report as replay_report
@@ -1703,6 +1719,7 @@ def main():
     sys.path.append(str(args.source_root))
     verify_bundled_data(args.source_root, installed)
     verify_report_assets(installed)
+    verify_captcha_contracts()
     from importlib import import_module
     for package_name in ('lexbench_webfetch', 'lexbench_websearch'):
         package_root = Path(import_module(package_name).__file__).resolve().parent

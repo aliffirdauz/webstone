@@ -425,3 +425,24 @@ for (const form of document.querySelectorAll("form[data-dataset-controls]")) {
   form.addEventListener("input", filter);
   filter();
 }
+
+// Query matrices keep all method columns while filtering the shared case rows.
+for (const controls of document.querySelectorAll("form[data-query-controls]")) {
+  const inventory = document.querySelector("[data-query-inventory]");
+  if (!inventory) continue;
+  const rows = [...inventory.querySelectorAll("tbody tr")];
+  const cells = [...inventory.querySelectorAll("td[data-method]")];
+  const update = () => {
+    const query = controls.querySelector('input[type="search"]').value.toLowerCase().trim();
+    const relation = controls.querySelector("[data-comparison-relation]")?.value || "";
+    const baseline = controls.querySelector("[data-comparison-baseline]")?.value;
+    const methods = [...(controls.querySelector("[data-comparison-methods]")?.selectedOptions || [])].map(option => option.value);
+    const matches = relation ? matchingCaseIds(cells, baseline, methods, relation, "") : null;
+    for (const row of rows) row.hidden = !row.textContent.toLowerCase().includes(query) || (matches && !matches.has(row.dataset.case));
+    controls.querySelector("output").textContent = rows.filter(row => !row.hidden).length + " / " + rows.length;
+  };
+  controls.addEventListener("submit", event => event.preventDefault());
+  controls.addEventListener("input", update);
+  controls.addEventListener("change", update);
+  update();
+}

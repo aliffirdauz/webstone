@@ -1,0 +1,86 @@
+{
+  "revision": "659ed43d0d6a2ecf7172916483b5a27e6f5257f0",
+  "fixtures": [
+    {
+      "type": "turnstile",
+      "url": "https://zerocaptcha.io/captcha-test/cloudflare-turnstile-managed",
+      "form": "form[data-demo-form]",
+      "token": "input[name=\"cf-turnstile-response\"]",
+      "sitekey": "0x4AAAAAAFMVDQUY9ZAPO0ni",
+      "verifier": "/api/v1/demo/verify",
+      "signal": "server_acceptance"
+    },
+    {
+      "type": "recaptcha",
+      "url": "https://www.google.com/recaptcha/api2/demo",
+      "form": "#recaptcha-demo-form",
+      "token": "textarea[name=\"g-recaptcha-response\"]",
+      "sitekey": "6Le-wvkSAAAAAPBMRTvw0Q4Muexq9bi0DJwx_mJ-",
+      "signal": "server_acceptance"
+    },
+    {
+      "type": "hcaptcha",
+      "url": "https://democaptcha.com/demo-form-eng/hcaptcha.html",
+      "form": "form[name=\"hcaptcha_demo_form\"]",
+      "token": "textarea[name=\"h-captcha-response\"]",
+      "sitekey": "338af34c-7bcb-4c7c-900b-acbec73d7d43",
+      "hostname": "democaptcha.com",
+      "signal": "server_acceptance"
+    },
+    {
+      "type": "recaptcha-v3",
+      "url": "https://2captcha.com/demo/recaptcha-v3",
+      "form": "form:has(button[data-action=\"demo_action\"])",
+      "sitekey": "6Lcyqq8oAAAAAJE7eVJ3aZp_hnJcI6LgGdYD8lge",
+      "verifier": "/api/v1/captcha-demo/recaptcha/verify",
+      "hostname": "2captcha.com",
+      "action": "demo_action",
+      "minScore": 0.5,
+      "signal": "server_acceptance"
+    },
+    {
+      "type": "geetest",
+      "url": "https://2captcha.com/demo/geetest",
+      "form": "#geetest-demo-form",
+      "token": "input[name=\"geetest_validate\"]",
+      "gt": "81388ea1fc187e0c335c0a8907ff2625",
+      "init": "/api/v1/captcha-demo/gee-test/init-params",
+      "verifier": "/api/v1/captcha-demo/gee-test/verify",
+      "signal": "server_acceptance"
+    },
+    {
+      "type": "text",
+      "url": "https://2captcha.com/demo/normal",
+      "form": "form:has(#simple-captcha-field)",
+      "token": "#simple-captcha-field",
+      "image": "img[alt=\"normal captcha example\"]",
+      "passed": "Captcha is passed successfully!",
+      "failed": "Incorrect captcha answer, please try again.",
+      "signal": "page_check"
+    },
+    {
+      "type": "perimeterx",
+      "url": "https://www.walmart.com/search?q=desk+lamp",
+      "appId": "PXu6b0qd2S",
+      "challenge": "#px-captcha",
+      "stableMs": 5000,
+      "signal": "page_reached"
+    }
+  ],
+  "sources": {
+    "main.mjs": "32c871abb41ce3d22cf02174311ae91344148def6d5998da2050185e59db858b",
+    "protocol.mjs": "53fec2e6d784c33b4d319584ed64b324d54a4630655143317bb41e9ba72344e7",
+    "providers.mjs": "1491d3b62d3974321becba8c93fa5778140d503514b66f45289842cd764561e3",
+    "run.mjs": "ef8ed7aeda5c02a44a68fec5b43c67870cbb94430ec7dafc0b73d8d7cb83e673"
+  },
+  "settings": {
+    "solveTimeoutMs": 180000,
+    "cooldownMs": 5000,
+    "navigationTimeoutMs": 30000,
+    "viewport": {
+      "width": 1920,
+      "height": 1080
+    },
+    "retries": 0
+  }
+}

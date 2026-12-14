@@ -8,6 +8,7 @@ from decimal import InvalidOperation
 from functools import lru_cache
 from pathlib import Path
 
+from harness.web_extract.call_records import response_delivered
 from harness.web_extract.pipeline import PROFILE, digest, official_scorer
 from harness.web_extract.product_fields import (
     BENCHMARK,
@@ -198,7 +199,7 @@ def field_results(home, reference, row, *, profile=PROFILE):
         return record_field_results(reference, row)
     source_sha = digest((home / "dataset/evaluate.py").read_bytes())
     scorer = matchers(home, profile, source_sha)
-    prediction = (row.get("normalized_fields") or {}) if row.get("http_status") == 200 else {}
+    prediction = (row.get("normalized_fields") or {}) if response_delivered(row) else {}
     result = {}
     for field in REPORTED:
         expected = set(reference.get(field, []))
@@ -345,7 +346,7 @@ def record_field_results(reference, row, *, text_matching="literal", unavailable
         reference["values"][field] for field in unavailable
     ):
         raise ValueError("Unavailable record fields must be declared and unannotated")
-    prediction = (row.get("normalized_fields") or {}) if row.get("http_status") == 200 else {}
+    prediction = (row.get("normalized_fields") or {}) if response_delivered(row) else {}
     result = {}
     for field, gold in reference["values"].items():
         actual = prediction.get(field, [])
@@ -465,7 +466,7 @@ def record_statistics(
         {
             case_id: (
                 (by_case[case_id].get("normalized_fields") or {})
-                if by_case[case_id].get("http_status") == 200
+                if response_delivered(by_case[case_id])
                 else {}
             )
             for case_id in truth
@@ -521,7 +522,7 @@ def completion_metrics(rows, fields_by_case, *, records):
                 preserve_native_types=True,
             )
         delivered = (
-            row.get("http_status") == 200
+            response_delivered(row)
             and row.get("compatibility") == "structured_output"
             and isinstance(prediction, dict)
         )
@@ -678,7 +679,7 @@ def check_record_audit(home, truth, rows, audit, *, reference_revision=None):
             raise ValueError(
                 "Record audit differs from current native execution or field judgments"
             )
-        predictions[method][cid] = (current or {}) if row.get("http_status") == 200 else {}
+        predictions[method][cid] = (current or {}) if response_delivered(row) else {}
     scores = {
         method: adapter.score(references, predictions[method], **policy) for method in methods
     }

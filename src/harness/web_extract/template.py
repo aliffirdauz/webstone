@@ -52,6 +52,7 @@ TEMPLATE = TrackTemplate(track="web-extract", version=1, variants=(
     _variant("product", _READER_PAGES),
     _variant("product-progress", _READER_PAGES, AFTER_COMPARISON, notice=_MACHINE_SCORED),
     _variant("record-cohort", _READER_PAGES, AFTER_COMPARISON, notice="records_notice"),
+    _variant("query-diagnostic", _READER_PAGES, AFTER_COMPARISON),
     _variant("suite", _READER_PAGES[:1], notice=_MACHINE_SCORED, external_navigation=True),
 ))
 # Report content modes (the manifest ``mode``) and the variant each renders.
@@ -59,6 +60,7 @@ MODE_VARIANTS = {
     "compatibility": "product",
     "full-cohort-progress": "product-progress",
     "field-extraction-cohort": "record-cohort",
+    "query-diagnostic": "query-diagnostic",
     "field-extraction-suite": "suite",
 }
 def variant_for_mode(mode):

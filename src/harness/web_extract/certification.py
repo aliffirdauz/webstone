@@ -34,6 +34,7 @@ from harness.web_extract.pipeline import (
     validate_instruction_schema,
     validate_live_route,
     validate_native_options,
+    validate_timeout,
 )
 
 
@@ -105,6 +106,8 @@ def verify_execution_assessment(plan, method, *, execution_sources=None):
         contract["kind"] != "execution_preflight"
         or contract["methods"] != [method]
         or len(rows) != receipt["completed_calls"]
+        or contract["timeout_seconds"] != plan["timeout_seconds"]
+        or contract["minimum_call_interval_seconds"] != participant["minimum_call_interval_seconds"]
         or contract["dataset_manifest_sha256"] != plan["dataset_manifest_sha256"]
         or contract.get("execution_policy") != participant.get("execution_policy")
         or contract.get("native_options", {}) != participant.get("native_options", {})
@@ -124,8 +127,13 @@ def create_plan(
     serial_reason="Isolated per-provider latency",
     require_execution_assessment=False,
     execution_assessments=None,
+    timeout_seconds=120,
+    min_call_interval=0,
 ):
     require_external_output(output)
+    validate_timeout(timeout_seconds)
+    if type(min_call_interval) not in (int, float) or not 0 <= min_call_interval <= 3600:
+        raise ValueError("Minimum call interval must be between 0 and 3600 seconds")
     if not methods or len(set(methods)) != len(methods) or any(m not in METHODS for m in methods):
         raise ValueError("Select distinct complete extraction interfaces")
     if benchmark_config(home)["adapter"] is None and any(
@@ -186,14 +194,16 @@ def create_plan(
         "matrix_size": len(truth) * len(methods),
         "participants": {
             m: {
-                "minimum_call_interval_seconds": METHODS.get(m).minimum_call_interval_seconds,
+                "minimum_call_interval_seconds": max(
+                    min_call_interval, METHODS.get(m).minimum_call_interval_seconds
+                ),
                 "post_call_cooldown_seconds": METHODS.get(m).post_call_cooldown_seconds,
                 "input": METHODS.get(m).input,
                 "execution_policy": execution[m],
             }
             for m in methods
         },
-        "timeout_seconds": 120,
+        "timeout_seconds": timeout_seconds,
         "quality_retries": 0,
         "access_retries_after_repair": 1,
         "account_policy": (
@@ -319,7 +329,8 @@ def run(
         and any(path.name != "execution.lock" for path in run_dir.iterdir())
     ):
         raise ValueError("Pre-call receipt is absent from an already-started execution")
-    policy = {"timeout_seconds": 120, "quality_retries": 0, "access_retries_after_repair": 1}
+    validate_timeout(plan.get("timeout_seconds"))
+    policy = {"quality_retries": 0, "access_retries_after_repair": 1}
     if any(plan.get(key) != value for key, value in policy.items()):
         raise ValueError("Unsupported frozen timeout or retry policy")
     if plan.get("public_snapshots"):
@@ -481,6 +492,7 @@ def run(
         full=True,
         fixture_base=fixture_base,
         min_call_interval=participant.get("minimum_call_interval_seconds", 0),
+        timeout_seconds=plan["timeout_seconds"],
         run_dir=run_dir,
         **pacing,
     )

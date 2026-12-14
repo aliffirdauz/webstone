@@ -1702,7 +1702,15 @@ def test_current_redirect_or_base_cannot_rebase_frozen_url_answers(current_base)
 @pytest.mark.parametrize("challenge", [True, False])
 @pytest.mark.parametrize("positive_reference", [True, False])
 @pytest.mark.parametrize(
-    "gate_kind", ["cloudflare", "anubis", "request-block", "slider", "cerberus", "wechat"]
+    "gate_kind", [
+        "cloudflare",
+        "anubis",
+        "anubis-rejection",
+        "request-block",
+        "slider",
+        "cerberus",
+        "wechat",
+    ]
 )
 def test_http_200_access_gate_is_distinct_from_genuine_reference_drift(
     tmp_path, monkeypatch, policy, challenge, positive_reference, gate_kind
@@ -1759,6 +1767,24 @@ def test_http_200_access_gate_is_distinct_from_genuine_reference_drift(
             '<title>Profile</title><h1>Grace</h1><p>Anubis configuration explained: '
             '&lt;script id="anubis_version"&gt; is example code.</p>'
         ).encode('utf-8')
+    elif gate_kind == 'anubis-rejection':
+        body = (
+            '<html><head><title>Oh noes!</title>'
+            '<script id="anubis_version" type="application/json">"1.22.0"</script>'
+            '<script id="anubis_challenge" type="application/json">{}</script>'
+            '<script id="anubis_base_prefix" type="application/json">"/anubis"</script>'
+            '<script id="anubis_public_url" type="application/json">""</script>'
+            '</head><body><h1>Access Denied: error code synthetic</h1>'
+            '<footer>Protected by Anubis</footer></body></html>'
+            if challenge else
+            '<article><h1>Grace</h1><p>Oh noes! Access Denied: error code synthetic. '
+            'Protected by Anubis.</p><pre>'
+            '&lt;script id="anubis_version" type="application/json"&gt;'
+            '&lt;/script&gt;&lt;script id="anubis_challenge" type="application/json"&gt;'
+            '&lt;/script&gt;&lt;script id="anubis_base_prefix" type="application/json"&gt;'
+            '&lt;/script&gt;&lt;script id="anubis_public_url" type="application/json"&gt;'
+            '&lt;/script&gt;</pre></article>'
+        ).encode('utf-8')
     elif gate_kind == 'request-block':
         body = (
             '<body><div class="title">405：异常访问</div>'
@@ -1798,6 +1824,18 @@ def test_http_200_access_gate_is_distinct_from_genuine_reference_drift(
             match="unavailable" if challenge else "no longer supported",
         ):
             records.qualify_live(home, ["one"])
+
+
+def test_anubis_runtime_signature_requires_all_rejection_markers():
+    body = b"""
+        <article>
+          <h1>Anubis access failures</h1>
+          <p>Oh noes! Access Denied: error code example. Protected by Anubis.</p>
+          <script id="anubis_version" type="application/json">"1.22.0"</script>
+          <pre>&lt;script id="anubis_challenge" type="application/json"&gt;&lt;/script&gt;</pre>
+        </article>
+    """
+    assert records.access_interstitial(body) is False
 
 
 def test_html_upload_uses_the_frozen_capture_charset(tmp_path):

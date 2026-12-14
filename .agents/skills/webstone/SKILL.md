@@ -1,6 +1,6 @@
 ---
 name: webstone
-description: Develop and annotate Webstone benchmarks, prepare or resume evaluations, score saved evidence, build reports, submit leaderboard result PRs, or propose dataset updates. Use for the Webstone evaluation lifecycle, including source acquisition and reference validation.
+description: Prepare or resume Webstone evaluations, score saved evidence, build reports, submit leaderboard result PRs, or propose dataset updates. Use for the Webstone evaluation lifecycle, including public input verification and dataset proposals.
 ---
 
 # Webstone workflow
@@ -27,27 +27,16 @@ Use the [CLI entry points](https://github.com/lexmount/webstone/blob/main/docs/a
 
 A changed scorer or reference reuses saved calls where possible. Never select retries for higher scores, overwrite historical verdicts or merge incomplete populations into a certified result. Retain denominator and source hashes. Keep all-call latency separate from success-only latency; retain actual charges, quoted intervals and missing cost separately.
 
-## Develop and annotate benchmarks
+## Benchmark contributions
 
-Use a source checkout and its current benchmark-report skill for this work. Extend the selected track's adapter, input contract and scorer; keep reusable instructions here and case-specific decisions with the external annotation data.
+Propose benchmark definitions through the public dataset PR boundary below.
+Include independently sourced references and accepted/rejected controls that run
+through the public preparation and scoring APIs. Keep input loading, scoring and
+runnable synthetic examples available from this repository.
 
-1. Identify what the task measures and inspect representative original sources, including difficult cases, before bulk conversion. Preserve every source ID and URL in an inventory with its status and an evidenced reason. Report qualified and evaluated counts against the full source population; skips remain visible and do not count as converted tasks.
-2. Choose acquisition by the source. HTTP suits server-rendered pages and native files. When automation is blocked or misses the main content, inspect the original URL in the user's normal Chrome through computer/browser use, in a separate task tab or window. Reuse the ordinary browser session when authorized; launching another headless browser does not establish that a site is unavailable. Keep authoring access separate from the participant's declared execution route.
-3. Confirm that the actual primary content loaded. An HTTP 200, completed navigation, page title or large DOM can still be a challenge, login shell or empty feed. Retain the observed URL, time, capture method and source bytes where available; use screenshots or accessibility evidence to corroborate the visible state. Record browser-control failures separately from source failures. After a bounded attempt and a useful alternative, retain an unresolved access case for a later pass or skip it when the requested scope permits. Avoid repeated challenge reloads.
-4. Write each task from the source's purpose and distinguishing feature, using the track requirements below. Bind references to independent source evidence, with inputs, answers and evidence kept separate. For JavaScript tasks, demonstrate that the queried main content is absent from the initial response and present after execution. A saved rendered DOM alone proves neither that dependency nor an executable snapshot.
-5. Choose live or frozen execution before fixing answers. Changing prices, feeds and rankings need a time-bound observation and freshness policy, or a replayable frozen input. Keep the original URL in either mode. A source that changes successfully observed answers requires new references; a later access block alone does not invalidate a still-current observation.
-6. Validate through the public preparation and scoring boundaries: the supported answer passes, while realistic incomplete or wrong answers fail. Exercise alternative valid forms when allowed, record association, order and duplicates when material, and both query/page units for Web Extract. Use model judging only for necessary semantic equivalence; first resolve ambiguous questions and references. Keep judge configuration and any calls explicit.
-7. Prove the sample end to end before expanding, then resume only unfinished items. Preserve difficult cases and failures. Correct demonstrated source or scorer errors at their shared owner, retain previous evidence and run the affected regression controls. Concentrate PR updates after substantive data work; finish with the full source inventory, reproducible validation and PRs under the repository's publication rules.
-
-| Track | What to annotate and verify |
-| --- | --- |
-| Web Fetch | Main body, complete requested scope, records and resources appropriate to the page or native file. Verify category claims against the actual source; a shell or navigation-only response must fail a body task. |
-| Web Search | Freeze query intent, relevant evidence and the scored output layer. Judge relevance against source content; retrieval, citations and answer correctness have separate contracts. |
-| Web Extract | Select independent, useful questions about the main content: article facts, actual offers and specifications, or rendered application records. Define JSON Schema, supported values and precise missing-value behavior. Allow several questions per page without forcing a fixed count or template. |
-| Browser Trajectory Replay | Bind the initial state, recorded actions, browser/site versions and observable final outcome. Verify the same trajectory and evaluator from a reproducible reset. |
-| Browser Use | Define the goal, initial state, permitted actions and an outcome evaluator independent of the agent's chosen path. Verify success and plausible near-misses on isolated, resettable sites. |
-
-Keep this workflow as guidance for source inspection and decisions. Add harness checks only for demonstrated correctness boundaries; avoid turning routine authoring choices into mandatory scripts, browser restrictions or approval steps.
+For CAPTCHA, distinguish backend acceptance, risk scores, page access and local
+checks. Retain real acceptance receipts and unknown challenge observations;
+disclose excluded broken fixtures.
 
 ## Report and share
 

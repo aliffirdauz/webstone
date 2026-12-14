@@ -902,3 +902,34 @@ def test_shared_inventory_follows_sorting_inline_filters_buttons_and_multi_selec
         expect(page.locator("[data-filter]")).to_have_value("fail")
         page.wait_for_function("[...document.querySelector('[data-many]').selectedOptions].map(o=>o.value).join()==='a'")
         expect(page.locator("tbody tr:visible")).to_have_count(2)
+
+
+def test_captcha_mobile_bars_and_every_enabled_sort_control(tmp_path, browser):
+    from harness.captcha.example import example
+    from harness.captcha.report import build
+
+    content = tmp_path / "content"
+    content.mkdir()
+    for language in ("en", "zh"):
+        (content / f"{language}.md").write_text(
+            "| Benchmark | Scope |\n| --- | --- |\n| A | " + "LongBenchmarkName" * 20 + " |\n",
+            encoding="utf-8",
+        )
+    report = build(example(tmp_path / "calls"), tmp_path / "report", content=content)
+    page = browser.new_page(viewport={"width": 390, "height": 844})
+    try:
+        page.goto((report / "index.html").as_uri())
+        assert page.locator(".chart-track").first.bounding_box()["height"] >= 10
+        table = page.locator("table").first
+        method = table.locator('[data-sort-column="0"]')
+        method.click()
+        assert table.locator("tbody tr").first.locator("td").first.inner_text() == "sample-b"
+        method.click()
+        assert table.locator("tbody tr").first.locator("td").first.inner_text() == "sample-a"
+        table.locator('[data-sort-column="6"]').click()
+        assert table.locator("tbody tr").first.locator("td").last.inner_text() == "1"
+        assert table.locator('[data-sort-column="5"]').count() == 0
+        page.goto((report / "research.html").as_uri())
+        assert page.locator("body").evaluate("e=>e.scrollWidth") <= 390
+    finally:
+        page.close()

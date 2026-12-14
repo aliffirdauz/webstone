@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from harness.web_extract.example import create
-from harness.web_extract.report import check
+from harness.web_extract.report import ASSETS, check
 from tests.baselines.snapshot import (
     Normalizer,
     check_baseline,
@@ -19,7 +19,12 @@ MODES = ("compatibility", "full-cohort-progress", "field-extraction-cohort",
 
 
 @pytest.mark.parametrize("mode", MODES)
-def test_web_extract_stages(tmp_path: Path, mode: str) -> None:
+@pytest.mark.parametrize("asset_order", ["ascending", "descending"])
+def test_web_extract_stages(tmp_path: Path, mode: str, asset_order: str, monkeypatch) -> None:
+    assets = sorted(ASSETS.iterdir(), reverse=asset_order == "descending")
+    original_iterdir = Path.iterdir
+    monkeypatch.setattr(Path, "iterdir", lambda path: (
+        iter(assets) if path == ASSETS else original_iterdir(path)))
     normalize = Normalizer([tmp_path])
     report = tmp_path / "report"
     home = Path(create(report, mode=mode))

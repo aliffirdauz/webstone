@@ -1440,6 +1440,7 @@ def test_custom_schema_projection_retains_fields_and_invalid_types(method):
         "stagehand-local-json": {"success": True, "data": value},
         "firecrawl-oss-json": {"success": True, "data": value},
         "webextract-jev-json": {"success": True, "data": value},
+        "lexmount-jev-json": {"result": value},
         "cloudflare-json": {"result": value},
         "firecrawl-json": {"data": {"json": value}},
         "firecrawl-parse-json": {"data": {"json": value}},

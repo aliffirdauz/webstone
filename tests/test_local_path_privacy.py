@@ -1,4 +1,5 @@
 """Pin each public surface's redaction; expected text is the pre-consolidation output."""
+import ast
 import re
 from pathlib import Path
 
@@ -91,12 +92,20 @@ _ROOTS = "Users|home|root|tmp|private|var|opt"
 PATH_RULE = re.compile(rf"\b(?:{_ROOTS})/(?:\[|\||\\|\.[*+]|\()|\b(?:{_ROOTS})\||\|(?:{_ROOTS})\b(?!\[)")
 
 
+def defines_path_rule(source):
+    # Analyze individual literals so a prose regex elsewhere in a source file
+    # cannot be mistaken for a filesystem-root alternation.
+    return any(isinstance(node, ast.Constant) and isinstance(node.value, str)
+               and "/" in node.value and PATH_RULE.search(node.value)
+               for node in ast.walk(ast.parse(source)))
+
+
 def test_only_the_privacy_module_defines_path_rules():
     # Plain substring guards such as `"/Users/" in html` are release checks, not rules.
     owner = ROOT / "src/harness/reporting/privacy.py"
     sources = [*(ROOT / "src/harness").rglob("*.py"), *(ROOT / "scripts").rglob("*.py")]
     found = [str(path.relative_to(ROOT)) for path in sources
-             if path != owner and PATH_RULE.search(path.read_text("utf-8"))]
+             if path != owner and defines_path_rule(path.read_text("utf-8"))]
     assert found == []
 
 
@@ -114,12 +123,13 @@ def test_only_the_privacy_module_defines_path_rules():
     ],
 )
 def test_path_rule_guard_recognizes_a_copied_rule(rule):
-    assert PATH_RULE.search(rule)
+    assert defines_path_rule(rule)
 
 
 @pytest.mark.parametrize(
     "line",
     [
+        'pattern = re.compile(r"internal|private|closed-source")\nroot = Path("docs/guide.md")',
         'assert "/Users/" not in html',
         'path = Path("/tmp/plain")',
         'pattern = re.compile(r"chrome|firefox")',
@@ -128,4 +138,4 @@ def test_path_rule_guard_recognizes_a_copied_rule(rule):
     ],
 )
 def test_path_rule_guard_ignores_unrelated_text(line):
-    assert not PATH_RULE.search(line)
+    assert not defines_path_rule(line)

@@ -205,7 +205,8 @@ def catalog_release(path: Path | None = None, *, require_current_scorer: bool = 
         validated = validate(entry["id"])
         # Alternate cohorts have their own population. Validate their files
         # without counting them in the historical catalog.
-        if entry.get("kind") in {"annotation_cohort", "source_corrected_cohort"}:
+        if entry.get("kind") in {"annotation_cohort", "source_corrected_cohort",
+                                 "category_balanced_cohort"}:
             continue
         actual.append({**validated, "dataset_id": entry["dataset_id"],
                        "directory": entry["directory"], "files": entry["files"]})

@@ -1,7 +1,9 @@
 """Hosted open-source extractors obey the same frozen-input and field contracts."""
 
+import copy
 import json
 from io import BytesIO
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -18,6 +20,16 @@ RUNTIME = {
     "environment_sha256": "b" * 64,
 }
 OPTIONS = {"endpoint": "https://extract.example", "runtime_identity": RUNTIME}
+
+
+@pytest.fixture(autouse=True)
+def synthetic_playwright_browser(tmp_path, monkeypatch):
+    from harness.web_extract import self_hosted
+
+    browser = tmp_path / "chrome-headless-shell"
+    browser.write_bytes(b"synthetic Playwright browser")
+    monkeypatch.setattr(self_hosted, "playwright_browser_executable", lambda: browser)
+    return browser
 
 
 @pytest.mark.parametrize("method,expected", [("crawl4ai-json", "service_capacity"),
@@ -397,13 +409,11 @@ def test_graph_extracts_unchanged_snapshot_html_without_native_url_preprocessing
     modules = {
         name: ModuleType(name)
         for name in (
-            "json_schema_to_pydantic",
             "langchain_openai",
             "scrapegraphai",
             "scrapegraphai.graphs",
         )
     }
-    modules["json_schema_to_pydantic"].create_model = lambda schema: schema
     modules["langchain_openai"].ChatOpenAI = Mock()
     constructor = Mock()
     constructor.return_value.run.return_value = {"price": 12}
@@ -437,7 +447,7 @@ def test_graph_extracts_unchanged_snapshot_html_without_native_url_preprocessing
         assert get.call_args.args[0] == request["url"]
         assert get.call_args.kwargs["allow_redirects"] is False
         # The model's socket timeout must expire within the worker's total deadline.
-        assert modules["langchain_openai"].ChatOpenAI.call_args.kwargs["timeout"] < 110
+        assert "timeout" not in modules["langchain_openai"].ChatOpenAI.call_args.kwargs
 
 
 @pytest.mark.parametrize('name', ['sdk.py', 'native.so', 'data.json', '__pycache__/sdk.pyc'])
@@ -949,3 +959,595 @@ def test_webextract_jev_method_routes_to_keepalive_endpoint(monkeypatch):
     assert req.call_args.args == ("https://extract.example/extract/webextract_jev?keepalive=true",)
     assert req.call_args.kwargs["json_body"]["expected_runtime"] == jev_runtime
     assert normalize("webextract-jev-json", result["response"])["sku"] == "A1"
+
+
+def test_graph_native_url_uses_sdk_loader_without_external_fetch(monkeypatch):
+    import sys
+    from types import ModuleType
+    from unittest.mock import Mock, patch
+
+    from harness.web_extract.self_hosted import graph
+
+    for key, value in {"EXTRACTION_MODEL": "model", "EXTRACTION_MODEL_API_KEY": "key",
+                       "EXTRACTION_MODEL_BASE": "https://model.example",
+                       "SCRAPEGRAPH_INPUT_MODE": "url"}.items():
+        monkeypatch.setenv(key, value)
+    modules = {name: ModuleType(name) for name in (
+        "json_schema_to_pydantic", "langchain_openai", "scrapegraphai", "scrapegraphai.graphs")}
+    modules["json_schema_to_pydantic"].create_model = lambda schema: schema
+    modules["langchain_openai"].ChatOpenAI = Mock()
+    constructor = Mock()
+    constructor.return_value.run.return_value = {"price": 12}
+    constructor.return_value.get_execution_info.return_value = []
+    modules["scrapegraphai.graphs"].SmartScraperGraph = constructor
+    for name, module in modules.items():
+        monkeypatch.setitem(sys.modules, name, module)
+    request = {"url": "https://example.com/item", "schema": SCHEMA}
+    with patch("requests.get", side_effect=AssertionError("External fetching is forbidden")):
+        data, native = graph(request)
+    assert constructor.call_args.kwargs["source"] == request["url"]
+    assert data == {"price": 12}
+    assert native["input_url"] == request["url"]
+
+
+@pytest.mark.parametrize("chunking", [None, "true", "false"])
+def test_crawl_preserves_native_browser_and_model_defaults(monkeypatch, chunking):
+    import asyncio
+    import sys
+    from types import ModuleType, SimpleNamespace
+    from unittest.mock import AsyncMock, MagicMock, Mock
+
+    from harness.web_extract.self_hosted import crawl
+
+    sdk = ModuleType("crawl4ai")
+    extraction = ModuleType("crawl4ai.extraction_strategy")
+    crawler = MagicMock()
+    crawler.__aenter__ = AsyncMock(return_value=crawler)
+    crawler.__aexit__ = AsyncMock(return_value=False)
+    crawler.arun = AsyncMock(return_value=SimpleNamespace(
+        success=True, extracted_content='[{"price":12}]'))
+    sdk.AsyncWebCrawler = Mock(return_value=crawler)
+    sdk.CacheMode = SimpleNamespace(BYPASS="bypass")
+    sdk.CrawlerRunConfig = Mock()
+    sdk.LLMConfig = Mock()
+    extraction.LLMExtractionStrategy = Mock(return_value=SimpleNamespace(
+        total_usage=SimpleNamespace(total_tokens=1)))
+    monkeypatch.setitem(sys.modules, "crawl4ai", sdk)
+    monkeypatch.setitem(sys.modules, "crawl4ai.extraction_strategy", extraction)
+    for key, value in {"EXTRACTION_MODEL": "model", "EXTRACTION_MODEL_API_KEY": "key",
+                       "EXTRACTION_MODEL_BASE": "https://model.example"}.items():
+        monkeypatch.setenv(key, value)
+    monkeypatch.delenv("CRAWL4AI_APPLY_CHUNKING", raising=False)
+    if chunking is not None:
+        monkeypatch.setenv("CRAWL4AI_APPLY_CHUNKING", chunking)
+    data, _ = asyncio.run(crawl({"url": "https://example.com", "schema": SCHEMA}))
+    assert data == {"price": 12}
+    assert sdk.AsyncWebCrawler.call_args.kwargs == {}
+    kwargs = extraction.LLMExtractionStrategy.call_args.kwargs
+    assert "extra_args" not in kwargs
+    if chunking is None:
+        assert "apply_chunking" not in kwargs
+    else:
+        assert kwargs["apply_chunking"] is (chunking == "true")
+    assert "backoff_max_attempts" not in sdk.LLMConfig.call_args.kwargs
+
+
+def test_worker_startup_consumes_the_same_deadline(monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    from harness.web_extract import self_hosted
+
+    child = SimpleNamespace(args=["synthetic-worker"], returncode=0,
+                            communicate=Mock(return_value=("{}", "")))
+    monkeypatch.setattr(self_hosted.sys, "platform", "darwin")
+    monkeypatch.setattr(self_hosted.psutil if hasattr(self_hosted, "psutil") else
+                        __import__("psutil"), "Process", Mock(return_value=SimpleNamespace(
+                            children=lambda **kwargs: [])))
+    monkeypatch.setattr(self_hosted.subprocess, "Popen", Mock(return_value=child))
+    monkeypatch.setattr(self_hosted, "worker_environment", lambda: {})
+    monkeypatch.setattr(self_hosted.time, "monotonic", Mock(side_effect=[10.0, 17.0]))
+    self_hosted.run_worker({}, timeout=120, command=["synthetic-worker"])
+    assert child.communicate.call_args.kwargs["timeout"] == 113.0
+
+
+@pytest.mark.parametrize("control", json.loads(
+    (Path(__file__).resolve().parents[2] /
+     "src/harness/benchmarks/scoring-regressions.json").read_text(encoding="utf-8")
+)["web_extract"]["native-answer-extra-fields"])
+def test_native_projection_preserves_answer_fields_through_public_score(control):
+    from harness.web_extract.query_contract import score, validate_query
+    from harness.web_extract.self_hosted import project_crawl4ai_native
+
+    query = control["query"]
+    original = copy.deepcopy(control["native"])
+    answer = project_crawl4ai_native(control["native"], query["schema"])
+    assert control["native"] == original
+    verdict = validate_query(query, answer)
+    assert verdict["accepted"] is control["expected"]
+    truth = {"synthetic": {"task": {"unit": "query", "page_id": "synthetic", "queries": [query]}}}
+    assert score(truth, {"synthetic": answer})["query_accuracy"]["accepted"] == int(
+        control["expected"])
+
+
+@pytest.mark.parametrize("control", json.loads(
+    (Path(__file__).resolve().parents[2] /
+     "src/harness/benchmarks/scoring-regressions.json").read_text(encoding="utf-8")
+)["web_extract"]["schema-carrier-literal-json"])
+def test_schema_carrier_preserves_unique_object_arrays_and_original_validation(control):
+    from harness.web_extract.query_contract import score, validate_query
+    from harness.web_extract.self_hosted import extraction_model
+
+    query = control["query"]
+    schema = query["schema"]
+    answer = control["prediction"]
+
+    model = extraction_model(schema)
+    assert model.model_json_schema() == schema
+    assert model.model_validate(answer).model_dump(mode="json") == answer
+    assert validate_query(query, answer)["accepted"] is control["expected"]
+    truth = {"synthetic": {"task": {"unit": "query", "page_id": "synthetic", "queries": [query]}}}
+    assert score(truth, {"synthetic": answer})["query_accuracy"]["accepted"] == int(
+        control["expected"])
+    changed = model.model_json_schema()
+    changed["properties"].clear()
+    assert model.model_json_schema() == schema
+
+
+@pytest.mark.parametrize("temperature,stop,expected", [
+    (None, None, {}),
+    (0.0, None, {"temperature": 0.0}),
+    (None, ["end"], {"stop": ["end"]}),
+])
+def test_sdk_generation_choices_are_forwarded_without_harness_defaults(temperature, stop, expected):
+    from types import SimpleNamespace
+
+    from harness.web_extract.self_hosted import stagehand_model_options
+
+    assert stagehand_model_options(SimpleNamespace(
+        temperature=temperature, stop_sequences=stop)) == expected
+
+
+@pytest.mark.parametrize("before,after", [(None, "false"), ("false", "true"), ("true", None)])
+def test_chunking_change_rejects_frozen_runtime(monkeypatch, before, after):
+    from harness.web_extract import self_hosted
+
+    monkeypatch.setenv("EXTRACTION_MODEL", "synthetic")
+    monkeypatch.setenv("EXTRACTION_MODEL_BASE", "https://model.example")
+    monkeypatch.setenv("SNAPSHOT_ORIGINS", "https://snapshots.example")
+    monkeypatch.setattr(self_hosted.importlib.metadata, "version", lambda _: "synthetic")
+    monkeypatch.setattr(self_hosted, "installed_environment_sha256", lambda: "a" * 64)
+
+    def select(value):
+        if value is None:
+            monkeypatch.delenv("CRAWL4AI_APPLY_CHUNKING", raising=False)
+        else:
+            monkeypatch.setenv("CRAWL4AI_APPLY_CHUNKING", value)
+        self_hosted.local_runtime_identity.cache_clear()
+
+    try:
+        select(before)
+        frozen = self_hosted.runtime_identity("crawl4ai")
+        request = {"engine": "crawl4ai", "url": "https://snapshots.example/p",
+                   "schema": SCHEMA, "expected_runtime": frozen}
+        assert self_hosted.validate_input(request) == request
+        assert frozen["apply_chunking"] == before
+        select(after)
+        with pytest.raises(ValueError, match="frozen extraction configuration"):
+            self_hosted.validate_input(request)
+    finally:
+        self_hosted.local_runtime_identity.cache_clear()
+
+
+@pytest.mark.parametrize("engine", ["crawl4ai", "scrapegraph"])
+def test_browser_change_rejects_frozen_runtime(
+        synthetic_playwright_browser, monkeypatch, engine):
+    from harness.web_extract import self_hosted
+
+    monkeypatch.setenv("EXTRACTION_MODEL", "synthetic")
+    monkeypatch.setenv("EXTRACTION_MODEL_BASE", "https://model.example")
+    monkeypatch.setenv("SNAPSHOT_ORIGINS", "https://snapshots.example")
+    monkeypatch.setenv("SCRAPEGRAPH_INPUT_MODE", "url")
+    monkeypatch.setenv("CHROME_PATH", str(synthetic_playwright_browser))
+    monkeypatch.setattr(self_hosted.importlib.metadata, "version", lambda _: "synthetic")
+    monkeypatch.setattr(self_hosted, "installed_environment_sha256", lambda: "a" * 64)
+    self_hosted.local_runtime_identity.cache_clear()
+    try:
+        frozen = self_hosted.runtime_identity(engine)
+        request = {"engine": engine, "url": "https://snapshots.example/p",
+                   "schema": SCHEMA, "expected_runtime": frozen}
+        assert self_hosted.validate_input(request) == request
+        synthetic_playwright_browser.write_bytes(b"changed Playwright browser")
+        self_hosted.local_runtime_identity.cache_clear()
+        with pytest.raises(ValueError, match="frozen extraction configuration"):
+            self_hosted.validate_input(request)
+    finally:
+        self_hosted.local_runtime_identity.cache_clear()
+
+
+@pytest.mark.parametrize("kind", ["allOf", "anyOf", "oneOf", "$ref", "patternProperties"])
+@pytest.mark.parametrize("flag", [False, True])
+def test_composed_schema_preserves_requested_native_flags(monkeypatch, kind, flag):
+    from jsonschema import validate
+
+    from harness.web_extract.self_hosted import project_crawl4ai_native
+
+    schema = {"type": "object", "properties": {"price": {"type": "number"}}}
+    fields = {"properties": {"error": {"type": "boolean"}}, "required": ["error"]}
+    if kind == "$ref":
+        schema.update({"$defs": {"flags": fields}, "$ref": "#/$defs/flags"})
+    elif kind == "patternProperties":
+        schema["patternProperties"] = {"^error$": {"type": "boolean"}}
+    else:
+        schema[kind] = [fields]
+    monkeypatch.setenv("SNAPSHOT_ORIGINS", "https://snapshots.example")
+    request = {"engine": "crawl4ai", "url": "https://snapshots.example/p",
+               "schema": schema, "expected_runtime": RUNTIME}
+    with patch("harness.web_extract.self_hosted.runtime_identity", return_value=RUNTIME):
+        assert validate_input(request) == request
+    original = {"price": 12, "error": flag}
+    answer = project_crawl4ai_native([original], schema)
+    assert answer == original
+    validate(answer, schema)
+
+
+@pytest.mark.parametrize("kind", ["dependentRequired", "dependencies"])
+@pytest.mark.parametrize("flag", [False, True])
+def test_dependency_schema_preserves_requested_flags(kind, flag):
+    from jsonschema import validate
+
+    from harness.web_extract.self_hosted import project_crawl4ai_native
+
+    schema = {"type": "object", "properties": {"price": {"type": "number"}},
+              kind: {"price": ["error"]}}
+    if kind == "dependencies":
+        schema["$schema"] = "http://json-schema.org/draft-07/schema#"
+    record = {"price": 12, "error": flag}
+    answer = project_crawl4ai_native([record], schema)
+    assert answer == record
+    validate(answer, schema)
+
+
+@pytest.mark.parametrize("requested_error", [False, True])
+def test_relative_reference_scope_preserves_only_requested_flags(requested_error):
+    from jsonschema import validate
+
+    from harness.web_extract.self_hosted import project_crawl4ai_native
+
+    properties = {"price": {"type": "number"}}
+    if requested_error:
+        properties["error"] = {"type": "boolean"}
+    fields = {"type": "object", "properties": properties,
+              "required": list(properties), "additionalProperties": False}
+    schema = {
+        "$id": "https://schema.example/root.json", "type": "object",
+        "properties": {"price": {"type": "number"}},
+        "$ref": "#/$defs/record",
+        "$defs": {"record": {"$id": "record/", "$ref": "#/$defs/fields",
+                              "$defs": {"fields": fields}}},
+    }
+    original = {"price": 12, "error": False}
+    answer = project_crawl4ai_native([original], schema)
+    assert answer == (original if requested_error else {"price": 12})
+    assert original == {"price": 12, "error": False}
+    validate(answer, schema)
+
+
+@pytest.mark.parametrize("requested_error,flag", [(True, False), (True, True), (False, False)])
+def test_property_name_constraints_keep_only_requested_flags(requested_error, flag):
+    from jsonschema import validate
+
+    from harness.web_extract.self_hosted import project_crawl4ai_native
+
+    schema = {"type": "object", "properties": {"price": {"type": "number"}},
+              "required": ["price"], "propertyNames": {"enum": ["price"]},
+              "minProperties": 1, "additionalProperties": {"type": "boolean"}}
+    if requested_error:
+        schema["propertyNames"]["enum"].append("error")
+        schema["minProperties"] = 2
+    record = {"price": 12, "error": flag}
+    answer = project_crawl4ai_native([record], schema)
+    assert answer == (record if requested_error else {"price": 12})
+    validate(answer, schema)
+
+
+@pytest.mark.parametrize("requested_error", [False, True])
+def test_referenced_property_names_use_their_resource_scope(requested_error):
+    from jsonschema import validate
+
+    from harness.web_extract.self_hosted import project_crawl4ai_native
+
+    names = ["price", "error"] if requested_error else ["price"]
+    fields = {"type": "object", "properties": {"price": {"type": "number"}},
+              "required": ["price"], "propertyNames": {"$ref": "#/$defs/names"},
+              "minProperties": len(names), "additionalProperties": {"type": "boolean"}}
+    schema = {
+        "$id": "https://schema.example/root.json", "type": "object",
+        "properties": {"price": {"type": "number"}}, "$ref": "#/$defs/record",
+        "$defs": {"record": {"$id": "record/", "$ref": "#/$defs/fields",
+                              "$defs": {"fields": fields, "names": {"enum": names}}}},
+    }
+    record = {"price": 12, "error": False}
+    answer = project_crawl4ai_native([record], schema)
+    assert answer == (record if requested_error else {"price": 12})
+    validate(answer, schema)
+
+
+@pytest.mark.parametrize("kind", ["const", "enum"])
+@pytest.mark.parametrize("route", ["root", "allOf", "$ref"])
+@pytest.mark.parametrize("requested_error", [False, True])
+def test_object_value_constraints_preserve_only_requested_flags(kind, route, requested_error):
+    from jsonschema import validate
+
+    from harness.web_extract.self_hosted import project_crawl4ai_native
+
+    expected = {"price": 12}
+    if requested_error:
+        expected["error"] = False
+    constraint = {kind: expected if kind == "const" else [expected]}
+    schema = {"type": "object", "properties": {"price": {"type": "number"}}}
+    if route == "root":
+        schema.update(constraint)
+    elif route == "allOf":
+        schema["allOf"] = [constraint]
+    else:
+        schema.update({"$defs": {"record": constraint}, "$ref": "#/$defs/record"})
+    record = {"price": 12, "error": False}
+    answer = project_crawl4ai_native([record], schema)
+    assert answer == expected
+    assert record == {"price": 12, "error": False}
+    validate(answer, schema)
+
+
+@pytest.mark.parametrize("draft", ["draft4", "2020"])
+@pytest.mark.parametrize("requested_error", [False, True])
+def test_inherited_dialect_keeps_nested_resource_scope(draft, requested_error):
+    from jsonschema.validators import validator_for
+
+    from harness.web_extract.self_hosted import project_crawl4ai_native
+
+    properties = {"price": {"type": "number"}}
+    if requested_error:
+        properties["error"] = {"type": "boolean"}
+    fields = {"type": "object", "properties": properties,
+              "required": list(properties), "additionalProperties": False}
+    id_key, definitions = ("id", "definitions") if draft == "draft4" else ("$id", "$defs")
+    schema = {
+        "$schema": ("http://json-schema.org/draft-04/schema#" if draft == "draft4"
+                    else "https://json-schema.org/draft/2020-12/schema"),
+        id_key: "https://schema.example/root.json", "type": "object",
+        "properties": {"price": {"type": "number"}},
+        "allOf": [{id_key: "record/", "allOf": [{"$ref": f"#/{definitions}/fields"}],
+                   definitions: {"fields": fields}}],
+    }
+    record = {"price": 12, "error": False}
+    answer = project_crawl4ai_native([record], schema)
+    assert answer == (record if requested_error else {"price": 12})
+    assert validator_for(schema)(schema).is_valid(answer)
+
+
+@pytest.mark.parametrize("kind", ["dependentRequired", "dependencies", "dependentSchemas"])
+@pytest.mark.parametrize("flag", [False, True])
+@pytest.mark.parametrize("details", [False, True])
+def test_dependency_trigger_keeps_valid_and_invalid_answers(kind, flag, details):
+    from jsonschema.validators import validator_for
+
+    from harness.web_extract.self_hosted import project_crawl4ai_native
+
+    dependency = {"required": ["details"]} if kind == "dependentSchemas" else ["details"]
+    schema = {"type": "object", "properties": {"title": {"type": "string"}},
+              kind: {"error": dependency}}
+    if kind == "dependencies":
+        schema["$schema"] = "http://json-schema.org/draft-07/schema#"
+    record = {"title": "x", "error": flag}
+    if details:
+        record["details"] = "retained"
+    validator = validator_for(schema)(schema)
+    answer = project_crawl4ai_native([record], schema)
+    assert answer == record
+    assert validator.is_valid(answer) == validator.is_valid(record) == details
+
+
+@pytest.mark.parametrize("keyword,value", [
+    ("const", {"price": 12, "error": False}),
+    ("propertyNames", {"enum": ["price", "error"]}),
+    ("dependentRequired", {"error": ["details"]}),
+])
+def test_ignored_legacy_keywords_do_not_reserve_native_flags(keyword, value):
+    from jsonschema import Draft4Validator
+
+    from harness.web_extract.self_hosted import project_crawl4ai_native
+
+    schema = {"$schema": "http://json-schema.org/draft-04/schema#", "type": "object",
+              "properties": {"price": {"type": "number"}}, "required": ["price"],
+              "additionalProperties": False, keyword: value}
+    answer = project_crawl4ai_native([{"price": 12, "error": False}], schema)
+    assert answer == {"price": 12}
+    assert Draft4Validator(schema).is_valid(answer)
+
+
+@pytest.mark.parametrize("required_error", [False, True])
+def test_logical_constraints_preserve_native_answer_validity(required_error):
+    from jsonschema import Draft202012Validator
+
+    from harness.web_extract.self_hosted import project_crawl4ai_native
+
+    restriction = {"required": ["error"]}
+    schema = {"type": "object", "properties": {"price": {"type": "number"}},
+              "required": ["price"], "not": {"not": restriction} if required_error else restriction}
+    answer = project_crawl4ai_native([{"price": 12, "error": False}], schema)
+    assert answer == ({"price": 12, "error": False} if required_error else {"price": 12})
+    assert Draft202012Validator(schema).is_valid(answer)
+
+
+@pytest.mark.parametrize("names", [True, {}, {"minLength": 1}])
+def test_permissive_name_rules_do_not_declare_extra_answer_fields(names):
+    from jsonschema import Draft202012Validator
+
+    from harness.web_extract.self_hosted import project_crawl4ai_native
+
+    schema = {"type": "object", "properties": {"price": {"type": "number"}},
+              "required": ["price"], "additionalProperties": False, "propertyNames": names}
+    answer = project_crawl4ai_native([{"price": 12, "error": False}], schema)
+    assert answer == {"price": 12}
+    assert Draft202012Validator(schema).is_valid(answer)
+
+
+@pytest.mark.parametrize("draft", ["draft4", "2020"])
+@pytest.mark.parametrize("requested_error", [False, True])
+def test_references_can_target_schema_extension_values(draft, requested_error):
+    from jsonschema.validators import validator_for
+
+    from harness.web_extract.self_hosted import project_crawl4ai_native
+
+    properties = {"price": {"type": "number"}}
+    if requested_error:
+        properties["error"] = {"type": "boolean"}
+    schema = {
+        "$schema": ("http://json-schema.org/draft-04/schema#" if draft == "draft4"
+                    else "https://json-schema.org/draft/2020-12/schema"),
+        "type": "object", "properties": {"price": {"type": "number"}},
+        "$ref": "#/x-record", "x-record": {"type": "object", "properties": properties,
+        "required": list(properties), "additionalProperties": False},
+    }
+    answer = project_crawl4ai_native([{"price": 12, "error": False}], schema)
+    assert answer == ({"price": 12, "error": False} if requested_error else {"price": 12})
+    assert validator_for(schema)(schema).is_valid(answer)
+
+
+@pytest.mark.parametrize("draft", ["draft7", "2020"])
+@pytest.mark.parametrize("closed", [False, True])
+def test_reference_siblings_follow_the_selected_dialect(draft, closed):
+    from jsonschema.validators import validator_for
+
+    from harness.web_extract.self_hosted import project_crawl4ai_native
+
+    record_schema = {"type": "object", "properties": {"price": {"type": "number"}},
+                     "required": ["price"], "additionalProperties": not closed}
+    schema = {"$schema": ("http://json-schema.org/draft-07/schema#" if draft == "draft7"
+                          else "https://json-schema.org/draft/2020-12/schema"),
+              "type": "object", "properties": {"error": {"type": "boolean"}},
+              "required": ["error"], "$ref": "#/definitions/record",
+              "definitions": {"record": record_schema}}
+    record = {"price": 12, "error": False}
+    answer = project_crawl4ai_native([record], schema)
+    assert answer == (record if draft == "2020" else {"price": 12})
+    assert validator_for(schema)(schema).is_valid(answer) == (draft != "2020" or not closed)
+
+
+@pytest.mark.parametrize("branch", ["then", "else"])
+@pytest.mark.parametrize("conditional", [False, True])
+def test_conditional_branches_require_an_if_keyword(branch, conditional):
+    from jsonschema import Draft202012Validator
+
+    from harness.web_extract.self_hosted import project_crawl4ai_native
+
+    schema = {"type": "object", "properties": {"price": {"type": "number"}},
+              branch: {"properties": {"error": {"type": "boolean"}}, "required": ["error"]}}
+    if conditional:
+        schema["if"] = {"properties": {"price": {"const": 12 if branch == "then" else 99}}}
+    else:
+        schema["additionalProperties"] = False
+    record = {"price": 12, "error": False}
+    answer = project_crawl4ai_native([record], schema)
+    assert answer == (record if conditional else {"price": 12})
+    assert Draft202012Validator(schema).is_valid(answer)
+
+
+@pytest.mark.parametrize("requested_error,flag", [(True, False), (True, True), (False, False)])
+def test_indirectly_required_flags_survive_unrelated_answer_errors(requested_error, flag):
+    from jsonschema import Draft202012Validator
+
+    from harness.web_extract.self_hosted import project_crawl4ai_native
+
+    schema = {"type": "object", "properties": {"price": {"type": "number"}},
+              "required": ["price"], "propertyNames": {"enum": ["price"]},
+              "minProperties": 1, "additionalProperties": {"type": "boolean"}}
+    if requested_error:
+        schema["propertyNames"]["enum"].append("error")
+        schema["minProperties"] = 2
+    record = {"price": "bad", "error": flag}
+    answer = project_crawl4ai_native([record], schema)
+    assert answer == (record if requested_error else {"price": "bad"})
+    assert Draft202012Validator(schema).is_valid(answer) is False
+
+
+@pytest.mark.parametrize("requested_error,flag", [(True, False), (True, True), (False, False)])
+def test_nested_violations_do_not_hide_required_native_fields(requested_error, flag):
+    from jsonschema import Draft202012Validator
+
+    from harness.web_extract.self_hosted import project_crawl4ai_native
+
+    names = ["price", "error"] if requested_error else ["price"]
+    schema = {"type": "object", "properties": {"price": {"type": "number"}}, "anyOf": [
+        {"properties": {"price": {"type": "number"}}, "propertyNames": {"enum": names},
+         "minProperties": len(names)},
+        {"const": {"price": 999}},
+    ]}
+    record = {"price": "bad", "error": flag}
+    answer = project_crawl4ai_native([record], schema)
+    assert answer == (record if requested_error else {"price": "bad"})
+    assert Draft202012Validator(schema).is_valid(answer) is False
+
+
+@pytest.mark.parametrize("flag", [False, True])
+def test_required_flags_survive_an_existing_property_count_failure(flag):
+    from jsonschema import Draft202012Validator
+
+    from harness.web_extract.self_hosted import project_crawl4ai_native
+
+    schema = {"type": "object", "properties": {"price": {"type": "number"}},
+              "propertyNames": {"enum": ["price", "error", "other"]}, "minProperties": 3}
+    record = {"price": "bad", "error": flag}
+    assert project_crawl4ai_native([record], schema) == record
+    assert Draft202012Validator(schema).is_valid(record) is False
+
+
+@pytest.mark.parametrize("keyword", ["extends", "type"])
+@pytest.mark.parametrize("array", [False, True])
+def test_draft3_schema_composition_preserves_optional_answer_fields(keyword, array):
+    from harness.web_extract.self_hosted import project_crawl4ai_native
+
+    branch = {"properties": {"error": {"type": "boolean"}}}
+    schema = {"$schema": "http://json-schema.org/draft-03/schema#",
+              "properties": {"title": {}}, keyword: [branch] if array else branch}
+    record = {"title": "example", "error": False}
+    assert project_crawl4ai_native([record], schema) == record
+
+
+def test_logical_answer_field_detection_never_retrieves_external_schemas():
+    from unittest.mock import patch
+
+    from harness.web_extract.self_hosted import project_crawl4ai_native
+
+    schema = {"type": "object", "properties": {"title": {}},
+              "not": {"$ref": "http://127.0.0.1:9/private-schema"}}
+    record = {"title": "example", "error": False}
+    with patch("socket.getaddrinfo", side_effect=OSError("network forbidden")) as lookup:
+        assert project_crawl4ai_native([record], schema) == record
+    lookup.assert_not_called()
+
+
+@pytest.mark.parametrize("name,value", [("tags", ["error"]), ("content", "example"), ("index", 0)])
+def test_indirectly_required_tagged_fields_are_not_sdk_errors(name, value):
+    from harness.web_extract.self_hosted import project_crawl4ai_native
+
+    schema = {"type": "object", "properties": {"title": {"type": "string"}},
+              "not": {"not": {"required": [name]}}}
+    record = {"tags": ["error"], "content": "example", "index": 0, "error": False}
+    assert project_crawl4ai_native([record], schema) == {k: v for k, v in record.items()
+                                                       if k != "error"}
+
+
+@pytest.mark.parametrize("dialect", ["http://json-schema.org/draft-04/schema#",
+                                    "https://json-schema.org/draft/2020-12/schema"])
+@pytest.mark.parametrize("name,value", [("error", False), ("error", True),
+                                        ("tags", ["error"]), ("content", "example")])
+def test_optional_fields_survive_equivalent_double_negation(dialect, name, value):
+    from harness.web_extract.self_hosted import project_crawl4ai_native
+
+    schema = {"$schema": dialect, "type": "object",
+              "properties": {"title": {}},
+              "not": {"not": {"properties": {name: {}}}}}
+    record = {"title": "example", name: value}
+    assert project_crawl4ai_native([record], schema) == record

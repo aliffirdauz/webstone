@@ -1,9 +1,6 @@
 from __future__ import annotations
 
-import os
-import signal
 import subprocess
-import time
 from abc import ABC, abstractmethod
 from copy import deepcopy
 from functools import partial
@@ -14,7 +11,8 @@ from lexbench_webfetch.models import EvalCase
 
 from harness.adapters import Capabilities, Registry
 from harness.call_diagnostics import emit
-from harness.process_ownership import terminate_process_owner
+from harness.process_ownership import ProcessCleanupError
+from harness.process_ownership import terminate_owned_process_tree as terminate_owned_process_tree
 from harness.web_fetch.models import ProviderResult
 from harness.web_fetch.network_dns import public_dns_context, validate_dns_mode
 from harness.web_fetch.native_routes import (
@@ -26,85 +24,8 @@ from harness.http_client import HttpResponse, inner_timeout_budget
 from harness.web_fetch.retrieval_hints import NATIVE_RETRIEVAL_HINTS
 
 
-def terminate_owned_process_tree(process):
-    """Stop an owned POSIX session, including detached descendant groups.
-
-    If the process tree cannot be observed, leave the worker alive so the
-    caller can quarantine unresolved work instead of claiming it stopped.
-    """
-    if process is None:
-        return True
-    owner = getattr(process, '_webstone_owner', None)
-    if isinstance(owner, str):
-        return terminate_process_owner(owner)
-    leader_exited = process.poll() is not None
-    if leader_exited:
-        # A reaped unmarked leader leaves no retained identity. Its numeric
-        # PID/group can now belong to unrelated work; never signal it.
-        return False
-    if os.name != 'posix':
-        return False
-    try:
-        observed = subprocess.run(
-            ['ps', '-axo', 'pid=,ppid=,pgid='], capture_output=True,
-            text=True, check=True, timeout=.5,
-        )
-        rows = [tuple(map(int, line.split())) for line in observed.stdout.splitlines()]
-        if any(len(row) != 3 for row in rows):
-            return False
-    except (OSError, ValueError, subprocess.SubprocessError):
-        return False
-    parents = {pid: parent for pid, parent, _ in rows}
-    groups = {pid: group for pid, _, group in rows}
-    if groups.get(process.pid) != process.pid:
-        return False
-    owned = {pid for pid, group in groups.items() if group == process.pid} | {process.pid}
-    while True:
-        descendants = {pid for pid, parent in parents.items() if parent in owned}
-        expanded = owned | descendants
-        if expanded == owned:
-            break
-        owned = expanded
-    owned_groups = {groups[pid] for pid in owned if pid in groups}
-    if os.getpgrp() in owned_groups:
-        return False
-    # Descendants may call setsid (Playwright does this for Chromium). Stop
-    # their groups first, then the original worker, preserving its diagnostics.
-    for group in sorted(owned_groups, key=lambda value: value == process.pid):
-        try:
-            os.killpg(group, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
-        except OSError:
-            return False
-    # SIGKILL delivery is asynchronous. Confirm the owned groups are quiescent
-    # before releasing the next call; zombies cannot perform physical work.
-    deadline = time.monotonic() + .5
-    while True:
-        try:
-            observed = subprocess.run(
-                ['ps', '-axo', 'pgid=,stat='], capture_output=True,
-                text=True, check=True, timeout=.5,
-            )
-            survivors = [parts for line in observed.stdout.splitlines()
-                         if len(parts := line.split()) == 2
-                         and int(parts[0]) in owned_groups
-                         and not parts[1].startswith('Z')]
-        except (OSError, ValueError, subprocess.SubprocessError):
-            return False
-        if not survivors:
-            return True
-        if time.monotonic() >= deadline:
-            return False
-        time.sleep(.01)
-
-
 # A killed worker exits promptly; one that outlives this grace was not stopped.
 PROCESS_EXIT_GRACE_SECONDS = 1.0
-
-
-class ProcessCleanupError(RuntimeError):
-    """An owned worker survived a best-effort kill and may still do work."""
 
 
 def await_owned_process_exit(process, grace=PROCESS_EXIT_GRACE_SECONDS):
