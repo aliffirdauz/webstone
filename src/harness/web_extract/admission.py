@@ -300,6 +300,12 @@ def prepare_response_limit(run, pipeline, *, reason):
     contract = read(run / "contract.json")
     if digest(Path(pipeline.__file__).read_bytes()) != contract["pipeline_sha256"]:
         raise ValueError("Response correction requires the original frozen pipeline")
+    completions = [
+        name for name in ("measurement.json", "certificate.json") if (run / name).is_file()
+    ]
+    if len(completions) != 1:
+        raise ValueError("Response correction requires exactly one completed predecessor")
+    completion_name = completions[0]
     verify(run)
     pipeline.load_run(run)
     _, original, corrected = uncapped_raw_call(pipeline)
@@ -310,7 +316,7 @@ def prepare_response_limit(run, pipeline, *, reason):
     if len(prefix) + len(calls) > contract["maximum_physical_calls"]:
         raise ValueError("Response correction exceeds the frozen physical call budget")
     predecessor = {}
-    for name in ("manifest.json", "scores.json", "measurement.json"):
+    for name in ("manifest.json", "scores.json", completion_name):
         target = "execution/response-limit-predecessor/" + name
         path = run / target
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -328,6 +334,7 @@ def prepare_response_limit(run, pipeline, *, reason):
             "precall": binding(run, "certification-precall.json"),
             "implementation": binding(run, RESPONSE_SOURCE),
             "predecessor": predecessor,
+            "completion_artifact": completion_name,
             "physical_prefix": prefix,
             "calls": calls,
             "original_transport_sha256": original,
@@ -358,10 +365,15 @@ def verify_response_limit(run, *, manifest=None, completion=None):
         bound(run, receipt[key])
     if bound(run, receipt["implementation"]).read_bytes() != Path(__file__).read_bytes():
         raise ValueError("Response correction implementation changed")
+    completion_name = receipt.get("completion_artifact")
+    if completion_name not in {"measurement.json", "certificate.json"} or set(
+        receipt["predecessor"]
+    ) != {"manifest.json", "scores.json", completion_name}:
+        raise ValueError("Response correction predecessor completion is ambiguous")
     for entry in receipt["predecessor"].values():
         bound(run, entry)
     original_manifest = read(bound(run, receipt["predecessor"]["manifest.json"]))
-    original_completion = read(bound(run, receipt["predecessor"]["measurement.json"]))
+    original_completion = read(bound(run, receipt["predecessor"][completion_name]))
     if (
         original_completion["manifest_sha256"] != receipt["predecessor"]["manifest.json"]["sha256"]
         or original_completion["scores_sha256"] != receipt["predecessor"]["scores.json"]["sha256"]

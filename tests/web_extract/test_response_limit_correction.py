@@ -76,8 +76,9 @@ def test_large_native_response_is_kept_complete_without_changing_request(frozen_
 
 @pytest.mark.parametrize("replacement_ok", [False, True])
 @pytest.mark.parametrize("quota_first", [False, True])
+@pytest.mark.parametrize("completion_name", ["measurement.json", "certificate.json"])
 def test_resume_only_collector_failures_once_and_preserve_predecessor(
-    tmp_path, monkeypatch, frozen_pipeline, replacement_ok, quota_first
+    tmp_path, monkeypatch, frozen_pipeline, replacement_ok, quota_first, completion_name
 ):
     home = create(tmp_path / "example", mode="field-extraction-cohort")
     run = home / "runs/response-limit"
@@ -146,16 +147,16 @@ def test_resume_only_collector_failures_once_and_preserve_predecessor(
             )
     pipeline.save_json(run / "scores.json", {"synthetic": True})
     pipeline.save_json(
-        run / "measurement.json",
+        run / completion_name,
         {
             "manifest_sha256": pipeline.digest((run / "manifest.json").read_bytes()),
             "scores_sha256": pipeline.digest((run / "scores.json").read_bytes()),
         },
     )
     if quota_first:
-        completion = pipeline.read_json(run / "measurement.json")
+        completion = pipeline.read_json(run / completion_name)
         completion["admission_correction"] = admission.binding(run, admission.RECEIPT)
-        pipeline.save_json(run / "measurement.json", completion)
+        pipeline.save_json(run / completion_name, completion)
     preserved = {p: p.read_bytes() for p in (run / "calls").glob("*.json")}
     prefix = (run / "calls.journal.jsonl").read_bytes()
     admission.prepare_response_limit(run, pipeline, reason="Synthetic collector-size failure")
@@ -163,7 +164,7 @@ def test_resume_only_collector_failures_once_and_preserve_predecessor(
     def invoke():
         result = pipeline.probe(home, ["scrapfly-json"], full=True, run_dir=run)
         certification.save_json(
-            run / "measurement.json",
+            run / completion_name,
             {"manifest_sha256": pipeline.digest((run / "manifest.json").read_bytes())},
         )
         return result
@@ -191,3 +192,23 @@ def test_resume_only_collector_failures_once_and_preserve_predecessor(
     pipeline.save_json(run / admission.RESPONSE_RECEIPT, receipt)
     with pytest.raises(ValueError, match="every collector-size failure"):
         admission.verify_response_limit(run)
+
+
+@pytest.mark.parametrize("completions", [[], ["measurement.json", "certificate.json"]])
+def test_ambiguous_predecessor_rejected_before_any_correction_write(
+    tmp_path, frozen_pipeline, completions
+):
+    run = tmp_path / "ambiguous"
+    run.mkdir()
+    pipeline.save_json(
+        run / "contract.json",
+        {
+            "pipeline_sha256": pipeline.digest(Path(pipeline.__file__).read_bytes()),
+        },
+    )
+    for name in completions:
+        pipeline.save_json(run / name, {"synthetic": True})
+    before = {path.name: path.read_bytes() for path in run.iterdir()}
+    with pytest.raises(ValueError, match="exactly one completed predecessor"):
+        admission.prepare_response_limit(run, pipeline, reason="Synthetic invalid predecessor")
+    assert {path.name: path.read_bytes() for path in run.iterdir()} == before
