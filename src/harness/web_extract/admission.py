@@ -255,6 +255,47 @@ RESPONSE_GUARD = """        raw = response.raw.read(10_000_001, decode_content=T
             raise ValueError("Provider response exceeded limit")"""
 
 
+EVIDENCE_SCAN_REPLACEMENTS = (
+    (
+        'colon = re.match(r"\\s*:\\s*", text[token.end():])',
+        'colon = re.compile(r"\\s*:\\s*").match(text, token.end())',
+    ),
+    ("start = token.end() + colon.end()", "start = colon.end()"),
+    (
+        "suffix = text[end:].lstrip()",
+        'suffix = re.compile(r"\\s*(\\S)?").match(text, end).group(1)',
+    ),
+    ('if suffix and suffix[0] not in ",}]":', 'if suffix is not None and suffix not in ",}]":'),
+)
+
+
+def optimized_evidence_source(original):
+    """Position matches identically without copying each remaining JSON suffix."""
+    if all(original.count(old) == 1 for old, _ in EVIDENCE_SCAN_REPLACEMENTS):
+        for old, new in EVIDENCE_SCAN_REPLACEMENTS:
+            original = original.replace(old, new)
+        return original
+    if all(original.count(new) == 1 for _, new in EVIDENCE_SCAN_REPLACEMENTS):
+        return original
+    raise ValueError("Evidence optimization requires the exact frozen JSON scanner")
+
+
+def optimized_redactor(pipeline):
+    # Read the frozen declaration even when a serial test executor has already
+    # installed the same compiled function in its initializer.
+    frozen = Path(pipeline.__file__).read_text(encoding="utf-8")
+    node = next(
+        item
+        for item in ast.parse(frozen).body
+        if isinstance(item, ast.FunctionDef) and item.name == "redact_json_text"
+    )
+    original = ast.get_source_segment(frozen, node) + "\n"
+    source = optimized_evidence_source(original)
+    namespace = dict(vars(pipeline))
+    exec(compile(source, "<bound-evidence-scan-correction>", "exec"), namespace)
+    return namespace["redact_json_text"], digest(original.encode()), digest(source.encode())
+
+
 def is_response_limit(row):
     """Select a collector exception, never a provider or answer-quality error."""
     return (
@@ -309,6 +350,7 @@ def prepare_response_limit(run, pipeline, *, reason):
     verify(run)
     pipeline.load_run(run)
     _, original, corrected = uncapped_raw_call(pipeline)
+    _, original_scanner, optimized_scanner = optimized_redactor(pipeline)
     prefix = [json.loads(line) for line in (run / "calls.journal.jsonl").read_bytes().splitlines()]
     calls = [entry for entry in prefix if is_response_limit(read(bound(run, entry)))]
     if not calls:
@@ -339,6 +381,12 @@ def prepare_response_limit(run, pipeline, *, reason):
             "calls": calls,
             "original_transport_sha256": original,
             "corrected_transport_sha256": corrected,
+            "evidence_processing": {
+                "function": "redact_json_text",
+                "original_sha256": original_scanner,
+                "optimized_sha256": optimized_scanner,
+                "policy": "Identical redaction output; native settings, scorer and timer unchanged",
+            },
             "selection": (
                 "All collector response-size failures; one corrected call each, regardless of score"
             ),
@@ -409,6 +457,19 @@ def verify_response_limit(run, *, manifest=None, completion=None):
         receipt["corrected_transport_sha256"],
     ):
         raise ValueError("Response correction transport identity differs")
+    scanner_node = next(
+        node
+        for node in ast.parse(frozen).body
+        if isinstance(node, ast.FunctionDef) and node.name == "redact_json_text"
+    )
+    original_scanner = ast.get_source_segment(frozen, scanner_node) + "\n"
+    optimized_scanner = optimized_evidence_source(original_scanner)
+    scanner = receipt["evidence_processing"]
+    if scanner.get("function") != "redact_json_text" or (
+        digest(original_scanner.encode()),
+        digest(optimized_scanner.encode()),
+    ) != (scanner["original_sha256"], scanner["optimized_sha256"]):
+        raise ValueError("Response correction evidence scanner identity differs")
     scope = response_limit_scope(run)
     seen = set()
     for entry in journal[len(prefix) :]:
@@ -452,6 +513,7 @@ def initialize_response_limit_clock(lock, clock, interval):
 
     pipeline._COLLECTION_CLOCK = lock, clock, interval
     pipeline._raw_html_call = uncapped_raw_call(pipeline)[0]
+    pipeline.redact_json_text = optimized_redactor(pipeline)[0]
 
 
 def _run_response_limit(run, pipeline, certification, invoke):
@@ -459,6 +521,13 @@ def _run_response_limit(run, pipeline, certification, invoke):
     receipt_binding = verify_response_limit(run)
     _, original, corrected = uncapped_raw_call(pipeline)
     receipt = read(run / RESPONSE_RECEIPT)
+    redactor, original_scanner, optimized_scanner = optimized_redactor(pipeline)
+    scanner = receipt["evidence_processing"]
+    if (original_scanner, optimized_scanner) != (
+        scanner["original_sha256"],
+        scanner["optimized_sha256"],
+    ):
+        raise ValueError("Optimized evidence scanner differs from its bound correction")
     if (original, corrected) != (
         receipt["original_transport_sha256"],
         receipt["corrected_transport_sha256"],
@@ -477,6 +546,7 @@ def _run_response_limit(run, pipeline, certification, invoke):
         return wrapped
 
     with ExitStack() as stack:
+        stack.enter_context(patch.object(pipeline, "redact_json_text", redactor))
         stack.enter_context(
             patch.object(pipeline, "_initialize_collection_clock", initialize_response_limit_clock)
         )
