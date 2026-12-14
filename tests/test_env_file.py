@@ -304,3 +304,25 @@ def test_the_null_device_reads_as_an_empty_env_file(monkeypatch) -> None:
     assert parse_env_file(os.devnull) == {}
     monkeypatch.setattr(os, "environ", dict(os.environ))
     runtime_env.load_runtime_env(Path(os.devnull))
+
+
+def test_repository_default_shared_link_reads_replaced_file(tmp_path, monkeypatch):
+    from harness import env_file
+
+    checkout = tmp_path / "checkout"
+    checkout.mkdir()
+    target = tmp_path / "shared.env"
+    target.write_text("DEMO_SETTING=first\n", encoding="utf-8")
+    link = checkout / ".env"
+    link.symlink_to(target)
+    monkeypatch.setattr(env_file, "repository_root", lambda: checkout)
+    monkeypatch.delenv("DEMO_SETTING", raising=False)
+    assert env_file.local_setting("DEMO_SETTING", link) == "first"
+    replacement = tmp_path / "replacement"
+    replacement.write_text("DEMO_SETTING=second\n", encoding="utf-8")
+    replacement.replace(target)
+    assert env_file.local_setting("DEMO_SETTING", link) == "second"
+    other = checkout / "custom.env"
+    other.symlink_to(target)
+    with pytest.raises(ValueError, match="regular file"):
+        env_file.local_setting("DEMO_SETTING", other)

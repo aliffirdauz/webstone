@@ -88,8 +88,9 @@ def local_setting(
 
     An exported variable wins, including an empty one. Otherwise the value comes from
     ``env_file``, the file chosen with ``select_env_file``, or the repository's ``.env``.
-    An absent file means the setting is unset. A link passed or selected explicitly, a
-    non-regular file and an unreadable file stop with an error when a setting is first needed.
+    An absent file means the setting is unset. The repository default .env may be a
+    shared link. Other explicit links, non-regular files and unreadable files stop
+    with an error when a setting is first needed.
     """
     exported = os.environ.get(name)
     if exported is not None:
