@@ -128,6 +128,7 @@ body:has(.query-sidebar) {
         grid-template-columns: minmax(0, 1fr);
         grid-template-rows: auto auto auto 1fr auto;
     }
+    .query-sidebar ~ :is(.page-head, .shell-top, main, footer) { grid-column: 1; }
     .query-sidebar {
         grid-area: 1 / 1;
         position: static;
@@ -158,3 +159,12 @@ body:has(.query-sidebar) {
     body:has(.query-sidebar) { display: block; }
     .query-sidebar { display: none; }
 }
+
+/* Case detail pages inherit the leaderboard shell and use bounded evidence panels. */
+[data-query-detail] [data-query-method] { border: 1px solid var(--line); border-radius: 10px; padding: 16px 20px; background: var(--panel); margin: 20px 0; }
+[data-query-detail] [data-query-method] > summary { font-weight: 650; font-size: 17px; }
+[data-query-detail] [data-query-actual] pre { max-height: 360px; }
+[data-query-detail] [data-query-field-checks] td { min-width: 120px; }
+[data-query-detail] [data-query-field-checks] pre { min-width: 160px; max-height: 260px; }
+[data-query-detail] [data-query-evidence-unavailable], [data-query-detail] [data-query-replay-warning] { border-left: 3px solid var(--accent); padding: 10px 14px; background: var(--accent-soft); }
+.query-detail-note { color: var(--muted); font-size: 13px; }

@@ -6,6 +6,7 @@ from pathlib import Path
 
 from bs4 import BeautifulSoup
 
+from harness.record_io import json_dumps
 from harness.reporting.links import check as check_links
 from harness.reporting.presentation import check_presentation
 from harness.reporting.release_check import check_report_identity
@@ -55,7 +56,9 @@ def selected_content(profile, content=None):
 
 def verified_matrix(home, profile, model):
     """Use the same source and scoring verification that feeds the total board."""
-    dataset = validate_dataset(home, profile)
+    dataset = validate_dataset(
+        home, profile, require_runtime_evaluator=bool(model.get("evidence_runs"))
+    )
     if (
         dataset.get("input_mode") != "live"
         or benchmark_config(home)["benchmark"].reference_format != "json"
@@ -68,10 +71,19 @@ def verified_matrix(home, profile, model):
     ):
         raise ValueError("Query report dataset binding differs")
     truth = read_json(home / "dataset/dataset/ground-truth.json")
-    cases = {
-        cid: {"page_id": value["task"]["page_id"], "query_id": value["task"]["queries"][0]["id"]}
-        for cid, value in truth.items()
-    }
+    cases = {}
+    for cid, value in truth.items():
+        request = read_json(home / "dataset" / case_input_relative(cid, value))
+        cases[cid] = {
+            "page_id": value["task"]["page_id"],
+            "query_id": value["task"]["queries"][0]["id"],
+            "domain": value["domain"],
+            "site": value["site"],
+            "url": request["url"],
+            "query": request["query"],
+            "schema": request["schema"],
+            "reference": value["values"],
+        }
     if any(len(value["task"]["queries"]) != 1 for value in truth.values()):
         raise ValueError("Query report requires one query per case")
     methods = {}
@@ -109,6 +121,16 @@ def verified_matrix(home, profile, model):
             "execution_policy": contract["execution_policy"],
             "physical_calls": sum(len(row.get("physical_attempts", [row])) for row in rows),
             "retry_seconds": sum(row.get("retry_execution_seconds", 0) for row in rows),
+            **(
+                {"resource_admission": receipt["resource_admission"]}
+                if receipt.get("resource_admission")
+                else {}
+            ),
+            **(
+                {"admission_correction": receipt["admission_correction"]}
+                if receipt.get("admission_correction")
+                else {}
+            ),
         }
         if receipt.get("assessment"):
             original = read_json(source / "scores.json")["scores"][method]
@@ -120,6 +142,36 @@ def verified_matrix(home, profile, model):
                     cid for cid in truth if original_verdicts[cid] != results[cid]["accepted"]
                 ],
             }
+    for binding in model.get("saved_query_runs", []):
+        from harness.web_extract.saved_query_evidence import load_calls, load_report, load_subagent
+
+        loader = {
+            "native-subagent": load_subagent,
+            "saved-calls": load_calls,
+            "saved-report": load_report,
+        }[binding["kind"]]
+        options = {"scoring": read_json(profile)["scoring"]} if loader is load_report else {}
+        method, value = loader(Path(binding["path"]), binding, home, truth, **options)
+        participant = binding.get("participant", method)
+        if not isinstance(participant, str) or not participant.strip():
+            raise ValueError("Saved query participant must have a nonempty identity")
+        if participant in methods:
+            raise ValueError("Duplicate saved query participant")
+        if binding.get("revised"):
+            from harness.web_extract.query_details import read_bound, revised_measurement
+
+            detail = model["query_details"]
+            relative = Path(detail["path"])
+            if relative.is_absolute() or ".." in relative.parts:
+                raise ValueError("Unsafe query detail index")
+            content = read_json(profile)["research_report"]["content"]["path"]
+            path = (profile.parent / content).parent / relative
+            _, index = read_bound({**detail, "path": str(path)}, {})
+            spec = index["methods"][participant]
+            if spec["kind"] != "calls" or spec["method"] != method:
+                raise ValueError("Revised participant and detail method differ")
+            value = revised_measurement(home, truth, value, spec)
+        methods[participant] = value
     if not methods or set(methods) != set(model["participants"]):
         raise ValueError("Query report must bind every declared method exactly once")
     return {"cases": cases, "methods": methods}
@@ -141,7 +193,9 @@ def metric_table(matrix, labels):
                     f"{accepted / total:.2%}",
                     str(sum(row["structured"] for row in results)),
                     f"{pages['accepted']} / {pages['total']}",
-                    str(sum(row["http_status"] is None for row in results)),
+                    str(sum(row["http_status"] is None for row in results))
+                    if value.get("http_status_applicable", True)
+                    else "—",
                 ],
             )
         )
@@ -221,6 +275,11 @@ def assemble(output, content, *, home, run, language, profile):
     report.copy_report_assets(output, content, model)
     profile_view = report.copy_input_profile(output, profile)
     save_json(output / DATA, matrix)
+    from harness.web_extract import query_details
+
+    detail_pages, detail_receipts = query_details.assemble(
+        matrix, model, content, home, output=output
+    )
     navigation = [
         {"route": route, "label": page_label(route), "primary": route in PRIMARY_ROUTES}
         for route in (
@@ -245,32 +304,190 @@ def assemble(output, content, *, home, run, language, profile):
         audit=None,
         completion=None,
         input_profile=profile_view,
-        public_receipts=[profile_view],
+        public_receipts=[profile_view, *detail_receipts],
         observations=len(matrix["cases"]) * len(labels),
         planned_methods=list(labels),
         title=model["title"],
-        details=matrix,
+        details={**matrix, "detail_pages": detail_pages},
+        manifest={
+            "query_detail_renderer_sha256": digest(Path(query_details.__file__).read_bytes()),
+            "query_detail_cases": {cid: query_details.case_route(cid) for cid in detail_pages}
+            if detail_pages
+            else {},
+        },
         page_options={"notice": NOTICE[language], "sidebar": SIDEBAR, "navigation": navigation},
     )
 
 
-def result_cell(result):
+def dataset_page(cases, detail_pages=()):
+    """Expose the frozen tasks through the shared searchable inventory and native details."""
+
+    def details(label, value, attribute):
+        text = escape(json_dumps(value, ensure_ascii=False, indent=2))
+        return f"<details {attribute}><summary>{label}</summary><pre>{text}</pre></details>"
+
+    rows = []
+    for cid, case in cases.items():
+        url = escape(case["url"], quote=True)
+        rows.append(
+            [
+                ('<a href="' + detail_pages[cid] + '.html">' + f"<code>{escape(cid)}</code></a>")
+                if cid in detail_pages
+                else f"<code>{escape(cid)}</code>",
+                escape(case["page_id"]) + "<br><small>" + escape(case["domain"]) + "</small>",
+                f'<a href="{url}" target="_blank" rel="noopener noreferrer">{url}</a>',
+                "<code>"
+                + escape(case["query_id"])
+                + "</code>"
+                + "<details data-query-text><summary>"
+                + report.message("query_dataset_view_query", "zh")
+                + "</summary><p>"
+                + escape(case["query"])
+                + "</p></details>",
+                details(
+                    report.message("query_dataset_view_schema", "zh"),
+                    case["schema"],
+                    "data-query-schema",
+                )
+                + details(
+                    report.message("query_dataset_view_reference", "zh"),
+                    case["reference"],
+                    "data-query-reference",
+                ),
+            ]
+        )
+    return (
+        "<section data-query-dataset>"
+        + "<p>"
+        + report.message(
+            "query_dataset_summary",
+            "zh",
+            cases=len(cases),
+            pages=len({c["page_id"] for c in cases.values()}),
+        )
+        + "</p>"
+        + report.dataset_controls("zh")
+        + report.table(
+            report.message("query_dataset_headers", "zh"),
+            rows,
+            inventory=True,
+            attrs="data-dataset-inventory data-sortable",
+        )
+        + '<p><a href="../data/query-results.json">'
+        + report.message("query_dataset_download", "zh")
+        + "</a></p>"
+        + "</section>"
+    )
+
+
+def check_dataset_page(document, cases, detail_pages=()):
+    expected = BeautifulSoup(
+        report.page(
+            "zh",
+            "dataset",
+            page_label("dataset"),
+            dataset_page(cases, detail_pages),
+            state=MODE,
+        ),
+        "html.parser",
+    )
+    if document.select("[data-query-dataset]") != expected.select("[data-query-dataset]"):
+        raise ValueError("Query dataset inventory or task details differ from frozen inputs")
+
+
+def review_table(model, labels, methods):
+    reviews = model.get("result_reviews")
+    if not reviews:
+        return ""
+    if set(reviews) != set(labels):
+        raise ValueError("Review coverage must name every participant")
+    rows = []
+    for method, label in labels.items():
+        item = reviews[method]
+        if (
+            type(item["total"]) is not int
+            or type(item["reviewed"]) is not int
+            or item["total"] != len(methods[method]["results"])
+            or not 0 <= item["reviewed"] <= item["total"]
+        ):
+            raise ValueError("Invalid review coverage")
+        rows.append(
+            [
+                escape(label),
+                escape(item["status"]),
+                f"{item['reviewed']} / {item['total']}",
+                escape(item["scope"]),
+                escape(item["remaining"]),
+            ]
+        )
+    return (
+        "<section data-query-reviews><h2>结果审核状态</h2>"
+        + report.table(report.message("query_review_headers", "zh"), rows)
+        + "</section>"
+    )
+
+
+def result_cell(result, *, http_status_applicable=True):
     verdict = "正确" if result["accepted"] else "未通过"
-    http = result["http_status"] or "无回应"
+    http = (result["http_status"] or "无回应") if http_status_applicable else "原生子任务"
     seconds = result["elapsed_seconds"]
     timer = f"{seconds:.2f} 秒" if seconds is not None else "—"
     stage = result["failure_stage"] if not result["accepted"] else ""
     return f"{verdict} · {http} · {timer}" + (f" · {escape(stage)}" if stage else "")
 
 
-def result_table(matrix, labels):
-    return report.table(
-        ["案例 ID", "查询", *map(escape, labels.values())],
-        [[f"<code>{escape(cid)}</code>", escape(case["query_id"]),
-          *(result_cell(matrix["methods"][method]["results"][cid]) for method in labels)]
-         for cid, case in matrix["cases"].items()],
-        inventory=True,
-        attrs="data-query-inventory data-sortable",
+def result_table(matrix, labels, detail_pages=()):
+    from harness.web_extract.query_details import method_anchor
+
+    table = BeautifulSoup(
+        report.table(
+            ["案例 ID", "查询", *map(escape, labels.values())],
+            [
+                [
+                    f"<code>{escape(cid)}</code>",
+                    escape(case["query_id"]),
+                    *(
+                        (
+                            '<a data-query-detail-link href="'
+                            + detail_pages[cid]
+                            + ".html#"
+                            + method_anchor(method)
+                            + '">'
+                            if cid in detail_pages
+                            else ""
+                        )
+                        + result_cell(
+                            matrix["methods"][method]["results"][cid],
+                            http_status_applicable=matrix["methods"][method].get(
+                                "http_status_applicable", True
+                            ),
+                        )
+                        + ("</a>" if cid in detail_pages else "")
+                        for method in labels
+                    ),
+                ]
+                for cid, case in matrix["cases"].items()
+            ],
+            inventory=True,
+            attrs="data-query-inventory data-sortable",
+        ),
+        "html.parser",
+    )
+    for (cid, _case), row in zip(matrix["cases"].items(), table.select("tbody tr"), strict=True):
+        row["data-case"] = cid
+        for method, cell in zip(labels, row.select("td")[2:], strict=True):
+            cell["data-case"] = cid
+            cell["data-method"] = method
+            cell["data-status"] = (
+                "pass" if matrix["methods"][method]["results"][cid]["accepted"] else "fail"
+            )
+    return (
+        '<form data-query-controls class="controls"><label>'
+        + report.message("dataset_search", "zh")
+        + '<input type="search"></label>'
+        + report.case_comparison_controls(list(labels), labels, "zh")
+        + "<output></output></form>"
+        + str(table)
     )
 
 
@@ -279,6 +496,7 @@ def pages(evidence, language, write):
     methods = matrix["methods"]
     comparison = metric_table(matrix, labels)
     cases = matrix["cases"]
+    detail_pages = evidence.manifest.get("query_detail_cases", {})
 
     bodies = {
         "index": "<section data-core-metrics>"
@@ -286,11 +504,10 @@ def pages(evidence, language, write):
         + "</section>"
         + "<p>准确率越高越好。耗时以秒计，包含失败请求，越低越好。"
         "同一网页的查询全部通过才计为全对网页。</p>"
-        + timing_table(matrix, labels, evidence.prices),
-        "dataset": f"<p>{len(cases)} 条查询，覆盖 "
-        f"{len({value['page_id'] for value in cases.values()})} 个原始网页。</p>"
-        '<p><a href="../data/query-results.json">下载逐条机器评分和耗时</a></p>',
-        "results": result_table(matrix, labels),
+        + timing_table(matrix, labels, evidence.prices)
+        + review_table(model, labels, methods),
+        "dataset": dataset_page(cases, detail_pages),
+        "results": result_table(matrix, labels, detail_pages),
         "protocol": report.table(
             ["方法", "并发", "实际调用", "恢复重试耗时（秒）"],
             [
@@ -311,6 +528,7 @@ def pages(evidence, language, write):
         '<a href="review.html">查看审计与评分修正</a></p>',
         "accounts": report.price_table(list(labels), evidence.prices, language, labels),
         "review": f"<p>机器评分 {evidence.observations:,} 条。独立结果复核覆盖 0 条。</p>"
+        + review_table(model, labels, methods)
         + revision_table(matrix, labels),
         "interpretation": "<section data-interpretation-comparison>"
         + comparison
@@ -321,6 +539,17 @@ def pages(evidence, language, write):
         addition = model.get("pages", {}).get(route, {}).get("body", "")
         heading = evidence.title if route == "index" else page_label(route)
         write(language, route, heading, bodies[route] + addition)
+    if matrix.get("detail_pages"):
+        from harness.web_extract.query_details import case_body
+
+        for cid, record in matrix["detail_pages"].items():
+            write(
+                language,
+                "results",
+                report.message("query_detail_title", language, query=cases[cid]["query_id"]),
+                case_body(cid, cases[cid], record, labels),
+                detail_file=detail_pages[cid],
+            )
 
 
 def failure_table(matrix, labels):
@@ -333,6 +562,8 @@ def failure_table(matrix, labels):
         ["方法", "无回应", *map(str, columns)],
         [
             [escape(labels[m]), counts[None], *(counts[status] for status in columns)]
+            if matrix["methods"][m].get("http_status_applicable", True)
+            else [escape(labels[m]), "—", *("—" for _ in columns)]
             for m, counts in statuses.items()
         ],
         attrs="data-query-http-statuses",
@@ -341,7 +572,10 @@ def failure_table(matrix, labels):
 
 def build(output, content, *, home, run, language, profile):
     body = report.ReportBody(
-        assemble, pages, report._record_entry, report.RECORD_BODY.manifest_keys
+        assemble,
+        pages,
+        report._record_entry,
+        (*report.RECORD_BODY.manifest_keys, "query_detail_cases", "query_detail_renderer_sha256"),
     )
     return report.render(
         body, output, content, home=home, run=run, language=language, profile=profile
@@ -357,16 +591,83 @@ def verify_authority(output, profile, home):
         method: item["label"] for method, item in model["participants"].items()
     }:
         raise ValueError("Query report method labels differ from the selected profile")
+    matrix = verified_matrix(home, profile, model)
     if (
         manifest["content_sha256"] != digest(content.read_bytes())
         or manifest["dataset_manifest_sha256"]
         != digest((home / "dataset/manifest.json").read_bytes())
-        or read_json(output / DATA) != verified_matrix(home, profile, model)
+        or read_json(output / DATA) != matrix
     ):
         raise ValueError("Query report results or population differ from frozen measurements")
+    for route in ("index", "review"):
+        document = BeautifulSoup(
+            (output / "zh" / (route + ".html")).read_text(encoding="utf-8"), "html.parser"
+        )
+        expected = BeautifulSoup(
+            review_table(model, manifest["method_labels"], matrix["methods"]), "html.parser"
+        )
+        if document.select("[data-query-reviews]") != expected.select("[data-query-reviews]"):
+            raise ValueError("Query review status differs from bound review evidence")
+    from harness.web_extract import query_details
+
+    details, receipts = query_details.assemble(read_json(output / DATA), model, content, home)
+    if details is not None:
+        for cid, record in details.items():
+            path = output / (
+                "public-evidence/query-details/" + query_details.case_route(cid) + ".json"
+            )
+            if read_json(path) != record:
+                raise ValueError("Query detail answer or evidence differs from frozen sources")
+        declared = [
+            r
+            for r in manifest["public_evidence_views"]
+            if r["path"].startswith("public-evidence/query-details/")
+        ]
+        if declared != receipts:
+            raise ValueError("Query detail public views differ from frozen evidence")
+    elif manifest.get("query_detail_cases"):
+        raise ValueError("Query detail pages have no frozen source authority")
     for asset in model.get("assets", []):
         if manifest["files"].get(asset["path"]) != asset["sha256"]:
             raise ValueError("Public report asset differs from its frozen content")
+
+
+def file_risk(name, raw):
+    """Frozen task definitions retain public documentation examples.
+
+    Frozen public task text is checked byte-for-byte against bound inputs separately.
+    The ordinary publication scanner still owns every other field and file.
+    """
+    if name == DATA:
+        value = read_json_bytes(raw)
+        value["cases"] = {
+            cid: {
+                key: item
+                for key, item in case.items()
+                if key not in {"query", "schema", "reference"}
+            }
+            for cid, case in value["cases"].items()
+        }
+        raw = json_dumps(value, ensure_ascii=False).encode()
+    elif name == "zh/dataset.html" or name.startswith("zh/case-"):
+        page = BeautifulSoup(raw, "html.parser")
+        if name == "zh/dataset.html":
+            section = page.select_one("[data-query-dataset]")
+            fields = "[data-query-text], [data-query-schema], [data-query-reference]"
+        else:
+            section = page.select_one("[data-query-detail]")
+            fields = "[data-task-query], [data-task-schema], [data-task-reference]"
+        if section:
+            for detail in section.select(fields):
+                detail.decompose()
+        raw = str(page).encode()
+    return report.public_risk(raw)
+
+
+def read_json_bytes(raw):
+    from harness.web_extract.query_contract import strict_json
+
+    return strict_json(raw.decode("utf-8"))
 
 
 def check(output, *, release=False, visual_receipt=None):
@@ -407,7 +708,7 @@ def check(output, *, release=False, visual_receipt=None):
         raw = path.read_bytes()
         if (
             path.is_symlink()
-            or report.public_risk(raw)
+            or file_risk(name, raw)
             or (name in manifest["files"] and digest(raw) != manifest["files"][name])
         ):
             raise ValueError("Unsafe or changed query report file: " + name)
@@ -441,10 +742,24 @@ def check(output, *, release=False, visual_receipt=None):
     ):
         raise ValueError("Query report HTTP counts differ from the measured results")
     results = BeautifulSoup((output / "zh/results.html").read_text(encoding="utf-8"), "html.parser")
-    expected_results = BeautifulSoup(result_table(matrix, labels), "html.parser")
+    expected_results = BeautifulSoup(
+        report.page(
+            "zh",
+            "results",
+            page_label("results"),
+            result_table(matrix, labels, manifest.get("query_detail_cases", {})),
+            state=MODE,
+        ),
+        "html.parser",
+    )
     selector = "[data-query-inventory]"
     if results.select(selector) != expected_results.select(selector):
         raise ValueError("Query report result table differs from the measured results")
+    check_dataset_page(
+        BeautifulSoup((output / "zh/dataset.html").read_text(encoding="utf-8"), "html.parser"),
+        matrix["cases"],
+        manifest.get("query_detail_cases", {}),
+    )
     for route in report.PAGES:
         path = output / "zh" / (route + ".html")
         document = BeautifulSoup(path.read_text(encoding="utf-8"), "html.parser")
@@ -454,6 +769,17 @@ def check(output, *, release=False, visual_receipt=None):
         if document.select_one(".query-sidebar .query-track") is None:
             raise ValueError("Query report leaderboard navigation is missing")
         check_presentation(document)
+    if manifest.get("query_detail_cases"):
+        from harness.web_extract import query_details
+        from harness.web_extract.query_details import case_route, check_pages
+
+        if manifest.get("query_detail_renderer_sha256") != digest(
+            Path(query_details.__file__).read_bytes()
+        ):
+            raise ValueError("Query detail renderer changed; rebuild required")
+        if manifest["query_detail_cases"] != {cid: case_route(cid) for cid in matrix["cases"]}:
+            raise ValueError("Query detail route inventory differs")
+        check_pages(output, matrix, labels)
     if release:
         report.check_visual_receipt(output, manifest, visual_receipt)
     return manifest

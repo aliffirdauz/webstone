@@ -298,7 +298,7 @@ def selected_profile(home):
     return benchmark_config(home)["profile"]
 
 
-def validate_dataset(home: Path, profile=None):
+def validate_dataset(home: Path, profile=None, *, require_runtime_evaluator=True):
     preparation = home / "preparation.json"
     if preparation.exists() and read_json(preparation).get("state") == "draft":
         raise ValueError("Draft query catalogs cannot be collected or certified")
@@ -347,7 +347,7 @@ def validate_dataset(home: Path, profile=None):
     if len(truth) != pin["cases"] or not expected.issubset(manifest["files"]):
         raise ValueError("Incomplete extraction input population")
     config = benchmark_config(name=manifest.get("benchmark"))
-    if config["benchmark"].capabilities.has(EXPORTED_EVALUATOR):
+    if require_runtime_evaluator and config["benchmark"].capabilities.has(EXPORTED_EVALUATOR):
         if (root / "evaluate.py").read_bytes() != config["adapter"].exported_evaluator():
             raise ValueError(
                 "Pinned record evaluator differs from the runtime; use the original "
@@ -2769,6 +2769,12 @@ def verify_retry_history(run, manifest, contract):
 
 def load_run(run: Path):
     manifest = read_json(run / "manifest.json")
+    from harness.web_extract.admission_correction import verify as verify_admission_correction
+
+    verify_admission_correction(run, manifest=manifest)
+    from harness.web_extract.resource_admission import verify as verify_resource_admission
+
+    verify_resource_admission(run, manifest=manifest)
     contract = read_json(run / "contract.json")
     verify_execution_snapshot(run, contract)
     if digest((run / "contract.json").read_bytes()) != manifest["contract_sha256"]:

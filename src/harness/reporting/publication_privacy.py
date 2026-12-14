@@ -11,6 +11,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from copy import deepcopy
 from dataclasses import dataclass
+from decimal import InvalidOperation
 from functools import lru_cache
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from threading import Lock
@@ -1243,7 +1244,7 @@ def _project_json(name, data):
     lines = data.splitlines(keepends=True) if name.endswith('.jsonl') else [data]
     try:
         documents = [parse_utf8_json(line, preserve_decimal=True) if line.strip() else None for line in lines]
-    except (ValueError, UnicodeError):
+    except (ValueError, UnicodeError, InvalidOperation):
         return None
     replacements = 0
     kinds = set()

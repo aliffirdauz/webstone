@@ -114,3 +114,26 @@ benchmark’s primary quality measures and denominator visible in the home compa
 do not replace them with a narrow diagnostic or hide them inside disclosure controls.
 Reorganization must account for each substantive finding, calculation and evidence
 entry before retiring a section.
+
+
+For frozen Web Extract query comparisons, use the maintained query renderer's
+`saved_query_runs` composition and preserve each source's measured values and
+review scope. Validate exact request and reference hashes across editions. The
+saved-only presentation path may retain a historical evaluator while acquisition
+continues to require the runtime evaluator. Dataset inventories must expose full
+queries, schemas and references and pass the semantic task-detail release gate.
+
+Web Extract query reports with per-case detail inputs must use the maintained
+`query_details` reader and the existing report shell. Result links target the
+selected method on the case page. Verify the original answer, reference, scoring
+boundary, execution receipt and saved review scope; distinguish unavailable source
+files from empty answers. Apply the shared post-score evidence projection and
+retain original/public hashes. The release gate must reject wrong answers,
+verdicts, missing method panels, broken targets and missing error evidence even
+when distributable file hashes were refreshed. Check usable element widths during
+responsive browser tests; absence of horizontal overflow alone is insufficient.
+
+Keep a consistent reference-review location on case pages; state when no case-specific
+review is recorded instead of displaying empty JSON fields. Summarize matching
+scoring rechecks and retain their complete records behind a disclosure. Put failure
+context before long answers and keep matching-field comparisons collapsed.

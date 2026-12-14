@@ -1056,3 +1056,16 @@ def test_signed_thumbnail_redaction_preserves_outer_record_and_following_text():
     assert scored['stable_unique_record_count']==2
     broken=projected.replace(b')Collection One](https://example.test/boards/1)',b'')
     assert not task_passed(True,score_attempt(case,broken,ok=True))
+
+
+def test_numeric_shaped_hash_with_unrepresentable_exponent_remains_text():
+    from harness.reporting.publication_privacy import project_evidence_view
+
+    value = "18793e227784448999722019198"
+    original = json.dumps({"digest": value, "authorization": "Bearer synthetic-token"}).encode()
+    public, _ = project_evidence_view(
+        "public-evidence/metadata.json", original, role="diagnostic_log"
+    )
+    assert json.loads(public)["digest"] == value
+    assert b"synthetic-token" not in public
+    assert project_file("metadata.json", value.encode()) == (value.encode(), None)

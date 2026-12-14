@@ -578,9 +578,9 @@
    }
   },
   "routes": [
-   "app.js 397dec549643187bf674",
+   "app.js 563c6f966b5e5289acad",
    "en/index.html 004bca1e880d0c57749c",
-   "first/app.js f1aa89fad2783894aabd",
+   "first/app.js 730e828f83b8fd1332d3",
    "first/data/completion-metrics.json c8e2b3094cc80c003df7",
    "first/data/metrics.json 45138b1e45f5db1eacb7",
    "first/en/index.html fc8d8624057240b7516a",
@@ -611,7 +611,7 @@
    "index.html d629a5a12f899b4b0b30",
    "public-evidence/provenance/input-profile.json 347d22901beb8fff3595",
    "report-manifest.json 8431ba6dcd54f22656e2",
-   "second/app.js f1aa89fad2783894aabd",
+   "second/app.js 730e828f83b8fd1332d3",
    "second/data/completion-metrics.json c8e2b3094cc80c003df7",
    "second/data/metrics.json 45138b1e45f5db1eacb7",
    "second/en/index.html ee56c8fd0482f9c12f6f",
