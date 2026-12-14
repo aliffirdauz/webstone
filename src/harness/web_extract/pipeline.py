@@ -607,9 +607,21 @@ def validate_native_options(method, native_options):
         raise ValueError("Native input route must be html or url")
     for key in (
         "setJavaScriptEnabled", "discussion", "use_fixture_context", "norender",
-        "keepalive", "run_js", "retain_source"
+        "keepalive", "run_js", "retain_source", "render_js", "asp", "cache"
     ):
         if key in native_options and type(native_options[key]) is not bool:
+            raise ValueError("Native extraction switches must be Boolean")
+    if "extractFrom" in native_options and native_options["extractFrom"] not in (
+        "browserHtml", "httpResponseBody"
+    ):
+        raise ValueError("Unsupported native extraction source")
+    if "fetchConfig" in native_options:
+        config = native_options["fetchConfig"]
+        if not isinstance(config, dict) or set(config) - {"mode", "stealth"}:
+            raise ValueError("Unsupported native fetch configuration")
+        if config.get("mode", "auto") not in ("auto", "fast", "js"):
+            raise ValueError("Unsupported native fetch mode")
+        if "stealth" in config and type(config["stealth"]) is not bool:
             raise ValueError("Native extraction switches must be Boolean")
     if "rejectResourceTypes" in native_options:
         types = native_options["rejectResourceTypes"]
@@ -942,7 +954,7 @@ def _zyte_url_route(body, options_key, fixture_url, native_options):
         if not fixture_url:
             raise ValueError("Zyte URL extraction requires a frozen fixture")
         body["url"] = fixture_url
-        body[options_key] = {"extractFrom": "httpResponseBody"}
+        body[options_key] = {"extractFrom": native_options.get("extractFrom", "httpResponseBody")}
     return body
 
 
@@ -989,7 +1001,8 @@ def _zyte_custom_request(
         "pageContentOptions": {"extractFrom": "userHtml", "userHtml": html},
         "customAttributes": schema["properties"],
     }
-    options = {k: v for k, v in native_options.items() if k != "input_route"}
+    options = {k: native_options[k] for k in ("maxInputTokens", "maxOutputTokens")
+               if k in native_options}
     if options:
         body["customAttributesOptions"] = options
     body = _zyte_url_route(body, "pageContentOptions", fixture_url, native_options)
@@ -1020,6 +1033,10 @@ def _scrapegraph_request(
             raise ValueError("ScrapeGraph URL extraction requires a frozen fixture")
         del body["html"]
         body["url"] = fixture_url
+    if "fetchConfig" in native_options:
+        if native_options.get("input_route") != "url":
+            raise ValueError("Native fetch configuration requires URL input")
+        body["fetchConfig"] = dict(native_options["fetchConfig"])
     return url, headers, body
 
 
@@ -1054,14 +1071,45 @@ def _scrapfly_request(method, html, source_url, fixture_url, *, timeout, home, n
     )
 
 
+
+def _scrapfly_json_request(
+    method, html, source_url, fixture_url, *, timeout, home, native_options,
+    schema=None, prompt=None,
+):
+    if not fixture_url:
+        raise ValueError("Scrapfly extraction requires a remotely reachable URL")
+    extraction_prompt = (
+        (prompt or "Extract the fields defined by the schema.")
+        + "\n\nReturn one JSON object matching this JSON Schema:\n"
+        + json.dumps(schema or SCHEMA, ensure_ascii=False)
+    )
+    params = {
+        "key": os.environ["SCRAPFLY_API_KEY"],
+        "url": fixture_url,
+        "extraction_prompt": extraction_prompt,
+        **{key: str(value).lower() for key, value in native_options.items()},
+    }
+    return _raw_html_call(
+        method, "https://api.scrapfly.io/scrape", params, html, source_url, fixture_url,
+        timeout=timeout, native_options=native_options,
+        request_fields={
+            "mode": "llm-prompt",
+            "schema": schema or SCHEMA,
+            "standalone_prompt": prompt,
+            "extraction_prompt": extraction_prompt,
+            "task_prompt": {"text": prompt, "location": "extraction_prompt"},
+        },
+    )
+
+
 def _raw_html_call(method, endpoint, params, html, source_url, fixture_url, *, timeout,
-                   native_options, url_route=None):
+                   native_options, url_route=None, request_fields=None):
     """POST raw HTML, or GET a frozen fixture URL, through a per-method cookie-free session."""
     from urllib.parse import urlencode
 
     import requests
 
-    url_input = native_options.get("input_route") == "url"
+    url_input = method.input == "url" or native_options.get("input_route") == "url"
     if url_input:
         if not fixture_url:
             raise ValueError("Native URL extraction requires a frozen fixture")
@@ -1108,6 +1156,7 @@ def _raw_html_call(method, endpoint, params, html, source_url, fixture_url, *, t
                 "mode": "product",
                 "cookie_policy": "no_inherited_api_cookies",
                 "native_options": native_options,
+                **(request_fields or {}),
             },
         }
 
@@ -1317,7 +1366,7 @@ register_method(
     "zyte-custom",
     keys=("ZYTE_API_KEY",),
     input="html",
-    options=("maxInputTokens", "maxOutputTokens", "input_route"),
+    options=("maxInputTokens", "maxOutputTokens", "input_route", "extractFrom"),
     custom_schema=True,
     requires_custom_schema=True,
     description_limit=300,
@@ -1352,7 +1401,7 @@ register_method(
     custom_schema=True,
     schema_prompt="Extract the fields defined by the schema.",
     task_prompt_location="prompt",
-    options=("input_route",),
+    options=("input_route", "fetchConfig"),
     request=_scrapegraph_request,
     project=lambda payload, preserve_native_types: payload.get("json"),
 )
@@ -1367,6 +1416,20 @@ def _stock_projection_control(method):
             raise ValueError("Native stock projection regression failed")
         if native == "preorder" and any(f in actual for f in ("InStock", "OutOfStock")):
             raise ValueError("Unknown availability was promoted to known stock")
+
+
+register_method(
+    "scrapfly-json",
+    keys=("SCRAPFLY_API_KEY",),
+    input="url",
+    custom_schema=True,
+    task_prompt_location="extraction_prompt",
+    options=("render_js", "asp", "cache"),
+    request=_scrapfly_json_request,
+    project=lambda payload, preserve_native_types: _mapping(
+        _mapping(payload.get("result")).get("extracted_data")
+    ).get("data"),
+)
 
 
 register_method(

@@ -471,7 +471,9 @@ Historical predictions are separate from new measurements.
 | --- | --- | --- |
 | `cloudflare-json` | Browser Rendering JSON | Uploaded HTML and JSON Schema |
 | `firecrawl-json` | Scrape JSON | Frozen HTTPS URL and JSON Schema |
-| `scrapegraph-extract` | Hosted Extract | Uploaded HTML, instruction and JSON Schema |
+| `scrapegraph-extract` | Hosted Extract | Uploaded HTML or native URL, instruction and JSON Schema |
+| `scrapfly-json` | Native URL LLM extraction | URL and prompt containing the requested JSON Schema |
+| `zyte-custom` | Custom attributes | Uploaded HTML or native URL and attribute descriptions |
 | `scrapfly-product` | Product Extraction | Raw uploaded HTML |
 | `oxylabs-json` | Web API JSON | Frozen HTTPS URL and JSON Schema |
 | `zyte-product` | Product extraction, `userHtml` | Uploaded HTML with original URL as context |
@@ -485,6 +487,33 @@ Self-hosted configurations use a separate model and are described below. Bright
 Data's site-specific extractor remains a candidate, but is outside arbitrary-schema
 cohorts because it requires a supported site-specific extractor. Browser infrastructure
 alone does not supply the requested field values.
+
+Hosted URL routes expose their own browser controls through `--native-options`:
+
+- ScrapeGraph Extract: `input_route: "url"`; optional `fetchConfig` with `mode`
+  (`auto`, `fast`, or `js`) and `stealth` (Boolean). Omit these to retain service
+  defaults. Rendering and stealth are provider features, not client-side fetching.
+- Zyte Custom: `input_route: "url"`; optional `extractFrom: "browserHtml"` or
+  `"httpResponseBody"`. Historical URL profiles retain HTTP extraction when this
+  option is omitted. Browser extraction executes JavaScript. Full instructions
+  remain subject to Zyte's native 300-character attribute-description limit;
+  Webstone rejects an oversized description rather than shortening the task.
+- Scrapfly JSON: native URL input with optional Boolean `render_js`, `asp`
+  (the provider's Unblocker), and `cache`. The adapter sends the complete question
+  and JSON Schema through `extraction_prompt`; this interface does not have a
+  separate schema parameter. It reads only `result.extracted_data.data`, preserving
+  extra answer fields and native value types for independent validation. It does
+  not select the product model or add a separate fetcher or external LLM.
+
+These hosted extractors manage their own models. The outer call deadline applies
+to the complete request; omitted internal timeout, retry and token parameters
+retain provider defaults. In particular, Scrapfly's native retry behavior is
+distinct from rerunning a benchmark case. Freeze browser, cache and protection
+choices before collection and retain provider usage, since native protection can
+increase charges. Authentication or quota refusals stop further account calls.
+Official interfaces: [ScrapeGraph Extract](https://docs.scrapegraphai.com/services/extract),
+[Zyte API](https://docs.zyte.com/zyte-api/usage/reference.html), and
+[Scrapfly URL extraction](https://scrapfly.io/docs/scrape-api/extraction).
 
 New cohorts give every native API the same public URL for each frozen page.
 Each dataset has its own hosting service. Webstone can find and reuse a
@@ -821,7 +850,7 @@ uv run --frozen --extra web-extract-eval python scripts/run_certified_benchmark.
 ```
 
 Every method receives the domain’s array-valued field schema. URL participants
-receive the same public snapshot URL. Zyte Custom extracts from its fetched HTTP response;
+receive the same public snapshot URL. Zyte Custom uses the frozen extraction source;
 Firecrawl Scrape JSON, ScrapeGraph Extract, Cloudflare JSON, Browserbase JSON and
 Oxylabs JSON use their bundled extraction APIs. The plan binds the versioned URL
 and rejects an override at collection. Product-specific extractors are rejected
