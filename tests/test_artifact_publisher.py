@@ -197,3 +197,68 @@ def test_remote_advance_during_rate_limit_wait_prevents_second_commit(sleep, tmp
     with pytest.raises(RuntimeError, match='Remote version changed'):
         upload_large_archive(request, archive, 'current', 'ver_old')
     assert len(commits) == 1
+
+
+def test_staged_upload_worker_selection_keeps_existing_resume_identity(tmp_path, monkeypatch):
+    import hashlib
+    from dataclasses import replace
+
+    from harness.reporting import publish as owner
+    from harness.reporting.publication import PublicationClient
+    from harness.reporting.publication_target import PublicationTarget
+
+    archive = tmp_path / 'report.zip'
+    with zipfile.ZipFile(archive, 'w') as bundle:
+        bundle.writestr('index.html', b'unchanged report')
+    original = archive.read_bytes()
+    selected = []
+
+    def staged(request, snapshot, slug, expected, **options):
+        selected.append((options['max_workers'], options['resume'], slug, expected,
+                         snapshot.read_bytes()))
+        raise RuntimeError('Stop before staged transfer')
+
+    update = owner.StagedUpdate(
+        label='Example', prefix='same-release', client=PublicationClient('Synthetic'),
+        target=PublicationTarget(base_url='https://reports.example', site='same',
+                                 expected_version='ver_original'),
+        title='Same report', archive=archive, archive_sha256=hashlib.sha256(original).hexdigest(),
+        inputs=(), work=tmp_path/'work', guard=lambda: None, bind=lambda _: None,
+    )
+    monkeypatch.setattr(owner, 'upload_large_archive', staged)
+
+    def transport(path, *args, **kwargs):
+        assert path == '/api/sites/same'
+        return 200, b'{"version":{"id":"ver_original"}}'
+
+    for release in (update, replace(update, upload_workers=1)):
+        with pytest.raises(RuntimeError, match='Stop before staged transfer'):
+            owner.publish(release, transport=transport)
+    assert selected == [(4, False, 'same', 'ver_original', original),
+                        (1, True, 'same', 'ver_original', original)]
+    journals = list((tmp_path/'work').glob('same-release-update-*.json'))
+    assert len(journals) == 1
+    assert json.loads(journals[0].read_bytes())['transport'] == 'staged'
+    assert archive.read_bytes() == original
+
+
+@pytest.mark.parametrize('workers', [0, -1, True, 1.5, '1', None])
+def test_invalid_staged_worker_count_fails_before_writes(tmp_path, workers):
+    from harness.reporting.publish import StagedUpdate
+    from harness.reporting.publication_target import PublicationTarget
+
+    with pytest.raises(ValueError, match='positive integer'):
+        StagedUpdate(label='Example', prefix='test', client=None, target=PublicationTarget(),
+                     title='Example', archive=tmp_path/'absent.zip', archive_sha256='a'*64,
+                     inputs=(), work=tmp_path/'absent', guard=lambda: None, bind=lambda _: None,
+                     upload_workers=workers)
+    assert not list(tmp_path.iterdir())
+
+
+def test_staged_file_conflicts_remain_terminal():
+    error = HTTPError('https://reports.example/file', 409, 'conflict', {}, None)
+    request = Mock(side_effect=error)
+    with patch('harness.reporting.publish.time.sleep') as sleep, pytest.raises(HTTPError):
+        put_file(request, '/api/uploads/same-session/files/index.html', b'same report')
+    assert request.call_count == 1
+    sleep.assert_not_called()
