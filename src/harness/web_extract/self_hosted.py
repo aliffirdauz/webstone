@@ -525,15 +525,17 @@ async def crawl(value):
             value["url"],
             config=CrawlerRunConfig(cache_mode=CacheMode.BYPASS, extraction_strategy=strategy),
         )
+    # Keep the page status separate from the SDK's structured output.
+    evidence = {"extracted_content": result.extracted_content, "usage": vars(strategy.total_usage)}
     if not result.success:
-        return None, {"error": result.error_message, "extracted_content": result.extracted_content}
+        evidence["error"] = result.error_message
     try:
         native = json.loads(result.extracted_content)
     except (ValueError, TypeError) as exc:
-        return None, {"error": str(exc), "extracted_content": result.extracted_content}
-    return project_crawl4ai_native(native, value["schema"]), {
-        "extracted_content": native, "usage": vars(strategy.total_usage)
-    }
+        evidence.setdefault("error", str(exc))
+        return None, evidence
+    evidence["extracted_content"] = native
+    return project_crawl4ai_native(native, value["schema"]), evidence
 
 
 def graph(value):

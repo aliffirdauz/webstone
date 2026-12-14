@@ -12,7 +12,7 @@ from unittest.mock import patch
     os.environ.get("WEBSTONE_TEST_NATIVE_SDKS") == "1", "Run make test-extraction-sdk"
 )
 class NativeExtractionProtocolTests(unittest.TestCase):
-    def extract(self, records, *, empty=False):
+    def extract(self, records, *, empty=False, page_error=None):
         import crawl4ai
         import crawl4ai.extraction_strategy as sdk
 
@@ -61,7 +61,10 @@ class NativeExtractionProtocolTests(unittest.TestCase):
                 # Exercise the real SDK prompt construction and output parser;
                 # only the document transport and model endpoint are replaced.
                 result = config.extraction_strategy.extract(url, 0, "A synthetic contact page")
-                return SimpleNamespace(success=True, extracted_content=json.dumps(result))
+                return SimpleNamespace(
+                    success=page_error is None, error_message=page_error,
+                    extracted_content=json.dumps(result),
+                )
 
         with (
             patch.dict(
@@ -105,6 +108,15 @@ class NativeExtractionProtocolTests(unittest.TestCase):
         data, native = self.extract([record])
         self.assertEqual(data, record)
         self.assertEqual(native["extracted_content"][0]["contact_names"], record["contact_names"])
+
+    def test_page_status_does_not_choose_or_discard_structured_records(self):
+        record = {"capacity": "25 seats"}
+        for records, expected in (([record], record), ([], None), ([record, record], None)):
+            with self.subTest(records=records):
+                data, native = self.extract(records, page_error="Page warning")
+                self.assertEqual(data, expected)
+                self.assertEqual(native["error"], "Page warning")
+                self.assertEqual(len(native["extracted_content"]), len(records))
 
     def test_requested_error_like_fields_are_preserved(self):
         from harness.web_extract.self_hosted import project_crawl4ai_native
