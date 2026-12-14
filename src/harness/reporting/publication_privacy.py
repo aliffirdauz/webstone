@@ -11,7 +11,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from copy import deepcopy
 from dataclasses import dataclass
-from decimal import InvalidOperation
+from decimal import Decimal, InvalidOperation
 from functools import lru_cache
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from threading import Lock
@@ -109,6 +109,64 @@ def project_execution_manifest(manifest: dict) -> dict:
 
 
 _DUPLICATED_RESULT_STREAMS = ('stderr', 'stdout', 'browser_stderr')
+
+
+
+def project_native_response_payload(data, *, answer_path, omit_paths):
+    """Keep the complete native answer while omitting declared source-page payloads.
+
+    Original bytes remain private. This post-score view records both response
+    hashes and the unchanged answer hash; it never selects or repairs answers.
+    """
+    paths = [tuple(path) for path in omit_paths]
+    answer = tuple(answer_path)
+    if not answer or not paths or any(
+        not path or any(not isinstance(key, str) or not key for key in path)
+        or path[:len(answer)] == answer or answer[:len(path)] == path
+        for path in paths
+    ):
+        raise ValueError("Source-payload omissions must not overlap the answer")
+
+    def unique(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("Cannot project a native response with duplicate keys")
+            result[key] = value
+        return result
+
+    original = json.loads(data.decode("utf-8"), parse_float=Decimal, object_pairs_hook=unique)
+    public = deepcopy(original)
+
+    def at(value, path):
+        for key in path:
+            if not isinstance(value, dict) or key not in value:
+                return {"answer_path_unavailable": True}
+            value = value[key]
+        return value
+
+    removed = []
+    for path in paths:
+        parent = public
+        for key in path[:-1]:
+            parent = parent.get(key) if isinstance(parent, dict) else None
+        if isinstance(parent, dict) and path[-1] in parent:
+            del parent[path[-1]]
+            removed.append(list(path))
+    if not removed:
+        return data, None
+    before = json_dumps(at(original, answer), sort_keys=True, ensure_ascii=False).encode()
+    after = json_dumps(at(public, answer), sort_keys=True, ensure_ascii=False).encode()
+    if before != after:
+        raise ValueError("Public source omission changed the native answer")
+    projected = json_dumps(public, ensure_ascii=False).encode()
+    return projected, {
+        "original_sha256": hashlib.sha256(data).hexdigest(),
+        "published_sha256": hashlib.sha256(projected).hexdigest(),
+        "answer_sha256": hashlib.sha256(before).hexdigest(),
+        "answer_path": list(answer), "omitted_source_paths": removed,
+        "original_retained_privately": True,
+    }
 
 
 def project_redundant_result_streams(name: str, data: bytes):

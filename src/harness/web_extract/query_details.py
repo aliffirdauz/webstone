@@ -8,6 +8,7 @@ from pathlib import Path
 from bs4 import BeautifulSoup
 
 from harness.record_io import json_bytes, json_dumps, parse_utf8_json
+from harness.reporting.publication_privacy import project_native_response_payload
 from harness.web_extract import report
 from harness.web_extract.pipeline import digest, read_json, save_json
 
@@ -103,13 +104,26 @@ def _call_evidence(cid, spec, case, cache, evaluator):
         actual = scored_prediction(row, {})
     else:
         actual = row.get("normalized_fields")
+    response = row.get("response_text", row.get("response"))
+    publication = None
+    if spec.get("native_response_publication"):
+        if spec.get("answer_projection") != "native":
+            raise ValueError("Native response publication requires native answer projection")
+        data = response.encode() if isinstance(response, str) else json_bytes(response)
+        public, publication = project_native_response_payload(
+            data, **spec["native_response_publication"]
+        )
+        response = public.decode("utf-8")
+        if scored_prediction({**row, "response_text": response}, {}) != actual:
+            raise ValueError("Public response changed the native answer")
     return {
         "actual_available": True,
         "actual": actual,
         "stored_projection": row.get("normalized_fields"),
         "errors": report.native_error(row),
         "request_receipt_matches_task": request_matches,
-        "raw_response": row.get("response_text", row.get("response")),
+        "raw_response": response,
+        **({"native_response_publication": publication} if publication else {}),
         "call": {
             key: row.get(key)
             for key in (
@@ -527,7 +541,14 @@ def case_body(cid, case, detail, labels):
                 if isinstance(raw_response, str)
                 else _json(raw_response)
             )
-            body += _disclosure(text("raw_response"), raw_html, attrs="data-query-response")
+            publication = value.get("native_response_publication")
+            if publication:
+                body += "<p data-query-source-omissions>" + text("source_omissions") + "</p>"
+                raw_html += _json(publication)
+            body += _disclosure(
+                text("published_response" if publication else "raw_response"), raw_html,
+                attrs="data-query-response",
+            )
             if not value["replay_matches_saved"]:
                 body += "<p data-query-replay-warning>" + text("replay_warning") + "</p>"
         else:

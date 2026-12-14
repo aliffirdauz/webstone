@@ -621,7 +621,9 @@
     "query_detail_fields_match": "All compared fields match under the saved scoring rules.",
     "query_detail_equal_fields": "Show {count} matching fields",
     "query_detail_replay_matches": "The scoring recheck agrees with the saved result.",
-    "query_detail_replay_record": "View the complete scoring recheck record"
+    "query_detail_replay_record": "View the complete scoring recheck record",
+    "query_detail_published_response": "Published API response view",
+    "query_detail_source_omissions": "The retrieved source-page payload is omitted from this public response. The complete native JSON answer is unchanged. Original response and answer hashes are retained below; original bytes remain private."
   },
   "zh": {
     "stages_client_transport": "客户端连接",
@@ -1245,6 +1247,8 @@
     "query_detail_fields_match": "按原判分规则，所有参与比较的字段均符合。",
     "query_detail_equal_fields": "查看 {count} 个相同字段的对照",
     "query_detail_replay_matches": "重新核验的判定与原记录一致。",
-    "query_detail_replay_record": "查看完整核验记录"
+    "query_detail_replay_record": "查看完整核验记录",
+    "query_detail_published_response": "公开API回包视图",
+    "query_detail_source_omissions": "此公开回包省略抓取到的源网页或文件载荷，完整原生JSON答案保持不变。下方保留原响应及答案校验值，原始字节保存在本机。"
   }
 }
