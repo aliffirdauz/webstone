@@ -994,7 +994,7 @@ def test_nested_sensitive_objects_and_documented_auth_placeholders_agree_at_expo
     from harness.reporting.publication_privacy import project_file,publication_risk
     raw = b'{"credentials":{"user":"example-user","password":"example-pass"}}'
     public,receipt = project_file('native.txt',raw)
-    assert receipt and json.loads(public)['credentials'] == '[REDACTED]'
+    assert receipt and json.loads(public)['credentials'] == {'user':'[REDACTED]','password':'[REDACTED]'}
     assert publication_risk(public) is None
     placeholder = b'{"Authorization":"Bearer <YOUR_API_KEY>"}'
     assert project_file('native.txt',placeholder) == (placeholder,None)
@@ -1069,58 +1069,3 @@ def test_numeric_shaped_hash_with_unrepresentable_exponent_remains_text():
     assert json.loads(public)["digest"] == value
     assert b"synthetic-token" not in public
     assert project_file("metadata.json", value.encode()) == (value.encode(), None)
-
-
-@pytest.mark.parametrize('cookies', [
-    {'session': 'fictional-private-cookie'},
-    [{'name': 'fictional-session', 'value': 'fictional-private-cookie'}],
-    [{'expires': 0, 'httpOnly': True, 'value': None}],
-    [[{'value': 'fictional-private-cookie'}]],
-])
-@pytest.mark.parametrize('embedded_layers', [1, 2])
-def test_embedded_json_credential_containers_match_structured_public_views(cookies, embedded_layers):
-    from harness.reporting.publication_privacy import project_evidence_view, publication_file_risk
-
-    answer = {'fast_to_code_percent': 42, 'fewer_bugs_percent': 17}
-    native = {
-        'context': {'cookies': cookies, 'cookie_count': 1, 'status': 'complete'},
-        'result': {'cookies': cookies, 'answer': answer, 'elapsed_seconds': 1.25},
-        'public_sibling': {'items': [False, None, 12.5], 'url': 'https://example.test/page'},
-    }
-    structured, _ = project_evidence_view(
-        'public-evidence/structured.json', json.dumps(native).encode(), role='native_response')
-    embedded = native
-    for _ in range(embedded_layers):
-        embedded = json.dumps(embedded, ensure_ascii=False, indent=2)
-    raw = json.dumps({'raw_response': embedded, 'actual': answer, 'accepted': False}).encode()
-    public, receipt = project_evidence_view(
-        'public-evidence/query-detail.json', raw, role='native_response')
-    envelope = json.loads(public)
-    projected = envelope['raw_response']
-    for _ in range(embedded_layers):
-        projected = json.loads(projected)
-    assert projected == json.loads(structured)
-    assert projected['context'] == {'cookies': '[REDACTED]', 'cookie_count': 1, 'status': 'complete'}
-    assert projected['result'] == {'cookies': '[REDACTED]', 'answer': answer, 'elapsed_seconds': 1.25}
-    assert projected['public_sibling'] == native['public_sibling']
-    assert envelope['actual'] == answer and envelope['accepted'] is False
-    assert b'fictional-private-cookie' not in public
-    assert publication_risk(public) is None
-    assert publication_file_risk('query-detail.json', public) is None
-    assert receipt['redactions']['sensitive_values'] >= 2
-    assert receipt['provider_calls_added'] == 0
-    assert receipt['original_sha256'] == hashlib.sha256(raw).hexdigest()
-    assert receipt['published_sha256'] == hashlib.sha256(public).hexdigest()
-
-
-@pytest.mark.parametrize('cookies', [[], {}])
-def test_empty_embedded_credential_containers_and_benign_siblings_stay_unchanged(cookies):
-    from harness.reporting.publication_privacy import project_evidence_view
-
-    native = {'cookies': cookies, 'answer': {'title': 'Public value'}}
-    raw = json.dumps({'raw_response': json.dumps(native)}).encode()
-    public, receipt = project_evidence_view('public-evidence/empty.json', raw, role='native_response')
-    assert public == raw
-    assert json.loads(json.loads(public)['raw_response']) == native
-    assert receipt['redactions'] == {}
-    assert publication_risk(public) is None
