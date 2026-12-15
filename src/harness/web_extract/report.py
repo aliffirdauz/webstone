@@ -589,9 +589,12 @@ def cohort_source(source, selection, home, truth):
     contract = read_json(source / "contract.json")
     plan_path = Path(selection["plan"])
     plan = read_json(plan_path)
-    from harness.web_extract.certification import verify_execution_assessment
+    from harness.web_extract.certification import (
+        verify_execution_assessment,
+        verify_preflight_matches,
+    )
 
-    verify_execution_assessment(plan, contract["methods"][0], execution_sources=contract)
+    sample = verify_execution_assessment(plan, contract["methods"][0], execution_sources=contract)
     precall = read_json(source / "certification-precall.json")
     if (
         digest(plan_path.read_bytes()) != selection["plan_sha256"]
@@ -631,6 +634,7 @@ def cohort_source(source, selection, home, truth):
             raise ValueError("Completion receipt conflicts with the execution contract")
         contract, rows = load_run(source)
         receipt = read_json(completion)
+        verify_preflight_matches(receipt, sample, rows)
         certified = not live_diagnostic
         if certified != receipt.get("certified", certified):
             raise ValueError("Completion receipt certification status differs")

@@ -10,8 +10,10 @@ from bs4 import BeautifulSoup
 from harness.record_io import json_bytes, json_dumps, parse_utf8_json
 from harness.web_extract import report
 from harness.web_extract.pipeline import (
+    decoded_response,
     digest,
     instruction_schema,
+    native_failure_stage,
     read_json,
     record_instructions,
     redact,
@@ -58,6 +60,13 @@ def input_authorities(model, content):
         raise ValueError("Query detail index must be beside the external content")
     _, index = read_bound({"path": str(path), "sha256": binding["sha256"]}, {})
     paths = [path]
+    if index.get("published_report"):
+        source = index["published_report"]
+        _, manifest = read_bound(source, {})
+        root = Path(source["path"]).parent
+        paths.extend(root / name for name in manifest["files"]
+                     if name == "data/query-results.json"
+                     or name.startswith("public-evidence/query-details/"))
 
     def visit(node):
         if isinstance(node, dict):
@@ -71,6 +80,45 @@ def input_authorities(model, content):
 
     visit(index)
     return tuple(dict.fromkeys(paths))
+
+
+def published_details(index, matrix, output):
+    """Reuse a frozen report's public views without reprocessing its private originals."""
+    binding = index["published_report"]
+    cache = {}
+    _, manifest = read_bound(binding, cache)
+    if (index.get("schema") != "web-extract-query-details/1"
+            or manifest.get("mode") != "query-diagnostic"):
+        raise ValueError("Published query details require a frozen query report")
+    root = Path(binding["path"]).parent
+
+    def verified(name):
+        if Path(name).is_absolute() or ".." in Path(name).parts:
+            raise ValueError("Unsafe published query detail path")
+        return read_bound({"path": str(root / name), "sha256": manifest["files"][name]}, cache)
+
+    _, previous = verified("data/query-results.json")
+    if any(previous[key] != matrix[key] for key in ("cases", "methods")):
+        raise ValueError("Published query detail population or scores differ")
+    receipts = {r["path"]: r for r in manifest["public_evidence_views"]
+                if r["path"].startswith("public-evidence/query-details/")}
+    records, selected = {}, []
+    for cid in matrix["cases"]:
+        name = "public-evidence/query-details/" + case_route(cid) + ".json"
+        raw, record = verified(name)
+        receipt = receipts[name]
+        if (record["case_id"] != cid or set(record["methods"]) != set(matrix["methods"])
+                or receipt["published_sha256"] != digest(raw)
+                or any(record["methods"][method]["summary"] != value["results"][cid]
+                       for method, value in matrix["methods"].items())):
+            raise ValueError("Published query detail identity or verdict differs")
+        records[cid] = record
+        selected.append(receipt)
+        if output is not None:
+            path = output / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(raw)
+    return records, selected
 
 
 def _source(binding, kind):
@@ -230,23 +278,29 @@ def revised_measurement(home, truth, previous, spec):
     }
 
 
+def receipt_status(request, case, expected_prompt):
+    if not request.get("source_url") or not request.get("schema"):
+        return "missing"
+    prompts = [
+        (request.get("instructions") or {}).get("text"),
+        (request.get("task_prompt") or {}).get("text"),
+    ]
+    if request["source_url"] != case["url"] or any(
+        prompt is not None and prompt != expected_prompt for prompt in prompts
+    ):
+        return "warning"
+    expected = instruction_schema(case["schema"], expected_prompt if any(prompts) else None)
+    if request["schema"] == expected:
+        return "match"
+    return "redacted" if request["schema"] == redact(expected) else "warning"
+
+
 def _call_evidence(cid, spec, case, cache, expected_prompt):
     if not spec["calls"].get(cid):
         return None
     row, actual, sources = _answer(cid, spec, cache)
     request = row.get("request", {})
-    prompt = (request.get("instructions") or {}).get("text")
-    expected = instruction_schema(case["schema"], expected_prompt if prompt else None)
-    if not request.get("source_url") or not request.get("schema"):
-        request_status = "missing"
-    elif request["source_url"] != case["url"] or (prompt and prompt != expected_prompt):
-        request_status = "warning"
-    elif request["schema"] == expected:
-        request_status = "match"
-    elif request["schema"] == redact(expected):
-        request_status = "redacted"
-    else:
-        request_status = "warning"
+    request_status = receipt_status(request, case, expected_prompt)
     return {
         "actual_available": True,
         "actual": actual,
@@ -274,6 +328,7 @@ def _call_evidence(cid, spec, case, cache, expected_prompt):
             key: request.get(key)
             for key in (
                 "native_options",
+                "source_media_type",
                 "instructions",
                 "standalone_prompt",
                 "task_prompt",
@@ -358,6 +413,8 @@ def assemble(matrix, model, content, home, *, output=None):
         raise ValueError("Unsafe query detail index")
     cache = {}
     _, index = read_bound({"path": str(index_path), "sha256": binding["sha256"]}, cache)
+    if index.get("published_report"):
+        return published_details(index, matrix, output)
     if index.get("schema") != "web-extract-query-details/1" or set(index["methods"]) != set(
         matrix["methods"]
     ):
@@ -516,7 +573,34 @@ def _disclosure(label, body, *, attrs=""):
     return "<details " + attrs + "><summary>" + escape(label) + "</summary>" + body + "</details>"
 
 
-def case_body(cid, case, detail, labels):
+def diagnostic_stage(value):
+    """Explain a saved failure without replacing its score or historical stage."""
+    summary = value["summary"]
+    if summary["accepted"]:
+        return ""
+    if not value["actual_available"]:
+        return "unspecified"
+    if value["actual"] is not None:
+        if not value["scoring"]["schema_valid"]:
+            return "invalid_structure"
+        if isinstance(value["actual"], dict) and all(
+            item in (None, "", [], {}) for item in value["actual"].values()
+        ):
+            return "empty_values"
+        if any(check["state"] == "equal" for check in value.get("field_checks", [])):
+            return "partial_fields"
+        return "fields"
+    raw = value.get("raw_response")
+    payload = decoded_response(raw) if isinstance(raw, str) else raw
+    reason = native_failure_stage({"response": payload})
+    if reason:
+        return reason
+    if isinstance(payload, dict) and payload.get("raw") and payload.get("json") is None:
+        return "invalid_json"
+    return summary.get("failure_stage") or "unspecified"
+
+
+def case_body(cid, case, detail, labels, *, instructions=None):
     """Use native disclosures for long evidence while keeping one result summary."""
     from harness.web_extract.messages import message
 
@@ -604,14 +688,17 @@ def case_body(cid, case, detail, labels):
             + "</p>"
         )
         if not value["summary"]["accepted"]:
-            stage = value["summary"]["failure_stage"]
+            stage = diagnostic_stage(value)
             stage_label = (
                 report.STAGES[stage][0]
                 if stage in report.STAGES
                 else text(
                     "stage_" + stage
                     if stage
-                    in {"content_or_runtime", "content_or_schema", "invalid_json", "timeout"}
+                    in {"content_or_runtime", "content_or_schema", "invalid_json", "timeout",
+                        "challenge", "extraction", "generation", "unsupported_media", "quota",
+                        "fetch_configuration", "partial_fields", "invalid_structure",
+                        "empty_values", "target_restricted"}
                     else "stage_unspecified"
                 )
             )
@@ -661,6 +748,11 @@ def case_body(cid, case, detail, labels):
                     attrs="data-query-equal-fields",
                 )
             status = value.get("request_status")
+            if status is None and instructions and (value.get("settings") or {}).get("schema"):
+                expected = task_instructions(None, case, shared=instructions)
+                status = receipt_status(value["settings"], case, expected)
+                if status == "match" and value.get("request_receipt_matches_task") is False:
+                    body += "<p data-query-receipt-verified>" + text("receipt_verified") + "</p>"
             if status and status != "match":
                 body += "<p data-query-request-warning>" + text("request_" + status) + "</p>"
             if value.get("stored_projection") != value["actual"]:
@@ -795,7 +887,7 @@ def check_pages(output, matrix, labels):
                 "zh",
                 "results",
                 message("query_detail_title", "zh", query=case["query_id"]),
-                case_body(cid, case, value, labels),
+                case_body(cid, case, value, labels, instructions=matrix.get("instructions")),
                 detail=True,
                 state="query-diagnostic",
             ),

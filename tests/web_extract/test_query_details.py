@@ -16,6 +16,43 @@ from harness.web_extract.pipeline import (
 from tests.web_extract.test_saved_query_evidence import saved_native
 
 
+@pytest.mark.parametrize("damage", [None, "summary", "population"])
+def test_frozen_public_details_retain_views_and_reject_different_scores(detail_report, damage):
+    from copy import deepcopy
+
+    output, _, matrix, _, records, receipts, *_ = detail_report
+    save_json(output / "data/query-results.json", matrix)
+    cid = next(iter(records))
+    name = "public-evidence/query-details/" + query_details.case_route(cid) + ".json"
+    record = deepcopy(records[cid])
+    if damage == "summary":
+        method = next(iter(record["methods"]))
+        record["methods"][method]["summary"]["accepted"] = not (
+            record["methods"][method]["summary"]["accepted"]
+        )
+        save_json(output / name, record)
+        receipts = deepcopy(receipts)
+        receipts[0]["published_sha256"] = digest((output / name).read_bytes())
+    manifest = {"mode": "query-diagnostic", "public_evidence_views": receipts,
+                "files": {relative: digest((output / relative).read_bytes())
+                          for relative in ("data/query-results.json", name)}}
+    save_json(output / "report-manifest.json", manifest)
+    index = {"schema": "web-extract-query-details/1", "published_report": {
+        "path": str(output / "report-manifest.json"),
+        "sha256": digest((output / "report-manifest.json").read_bytes())}}
+    if damage == "population":
+        matrix = deepcopy(matrix)
+        matrix["cases"][cid]["reference"] = {"changed": True}
+    target = output.parent / "retained-public-views"
+    if damage:
+        with pytest.raises(ValueError, match="differ"):
+            query_details.published_details(index, matrix, target)
+    else:
+        actual, selected = query_details.published_details(index, matrix, target)
+        assert actual == records and selected == receipts
+        assert (target / name).read_bytes() == (output / name).read_bytes()
+
+
 @pytest.fixture
 def detail_report(tmp_path):
     source, _, home, truth = saved_native(tmp_path)
@@ -446,3 +483,27 @@ def test_reviewed_selection_replays_complete_bound_calls(detail_report, damage):
     assert result["physical_calls"] == 3
     assert result["retry_seconds"] == 5
     assert result["revision"]["changed_cases"] == []
+
+
+@pytest.mark.parametrize(("response", "expected"), [
+    ({"error": {"type": "llm_failed"}}, "generation"),
+    ({"error": {"type": "fetch_provider_config"}}, "fetch_configuration"),
+    ({"result": {"error": {"code": "ERR::ASP::SHIELD_PROTECTION_FAILED"}}}, "challenge"),
+    ({"result": {"error": {"code": "ERR::EXTRACTION::DATA_ERROR"}}}, "extraction"),
+    ({"result": {"content": "llm_failed"}}, "provider_response"),
+])
+def test_saved_failure_explanation_keeps_original_stage(response, expected):
+    value = {"summary": {"accepted": False, "failure_stage": "provider_response"},
+             "actual_available": True, "actual": None, "raw_response": response}
+    assert query_details.diagnostic_stage(value) == expected
+    assert value["summary"]["failure_stage"] == "provider_response"
+    value["summary"]["accepted"] = True
+    assert query_details.diagnostic_stage(value) == ""
+
+
+def test_prompt_in_task_channel_verifies_enriched_schema():
+    case = {"url": "https://example.org", "schema": {"properties": {"name": {"type": "string"}}}}
+    settings = {"source_url": case["url"], "task_prompt": {"text": "Find the name"},
+                "schema": instruction_schema(case["schema"], "Find the name")}
+    assert query_details.receipt_status(settings, case, "Find the name") == "match"
+    assert query_details.receipt_status(settings, case, "Another question") == "warning"

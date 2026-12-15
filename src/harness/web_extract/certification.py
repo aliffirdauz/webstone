@@ -21,6 +21,7 @@ from harness.web_extract.pipeline import (
     digest,
     instruction_schema,
     load_run,
+    native_failure_stage,
     probe,
     read_json,
     record_instructions,
@@ -72,7 +73,7 @@ def verify_execution_assessment(plan, method, *, execution_sources=None):
     """Verify readiness evidence at both collection and aggregation boundaries."""
     authorities = execution_assessment_authorities(plan, method)
     if not authorities:
-        return
+        return []
     source, receipt_path = authorities
     assessment = read_json(source)
     participant = plan["participants"][method]
@@ -113,6 +114,38 @@ def verify_execution_assessment(plan, method, *, execution_sources=None):
         or contract.get("native_options", {}) != participant.get("native_options", {})
     ):
         raise ValueError("Execution preflight source differs from the planned cohort")
+    return rows
+
+
+def preflight_response_matches(sample, measured):
+    """Flag identical delivery evidence without inferring who cached the response."""
+    prior = {(row["method"], row["case_id"]): row for row in sample}
+    matches = []
+    for row in measured:
+        previous = prior.get((row["method"], row["case_id"]))
+        if not previous or row.get("http_status") != 200 or previous.get("http_status") != 200:
+            continue
+        payload = row.get("response")
+        if not isinstance(payload, dict) or not any(
+            isinstance(payload.get(key), str) and payload[key].strip()
+            for key in ("request_id", "id", "uuid")
+        ):
+            continue
+        if (row.get("response_text") and row.get("request") and row.get("input_sha256")
+                and all(row.get(k) == previous.get(k) for k in (
+                    "input_sha256", "request", "response_text", "response"
+                ))):
+            matches.append(row["case_id"])
+    return sorted(matches)
+
+
+def verify_preflight_matches(receipt, sample, rows):
+    if "preflight_response_matches" in receipt and (
+        not sample or receipt["preflight_response_matches"] != preflight_response_matches(
+            sample, rows
+        )
+    ):
+        raise ValueError("Preflight response matches differ from recorded calls")
 
 
 def create_plan(
@@ -411,8 +444,9 @@ def run(
             raise ValueError("Completed resume inputs changed: fixture_base")
         contract, rows = load_run(run_dir)
         # The collection's own contract names the code it ran, as in the report build.
-        verify_execution_assessment(plan, method, execution_sources=contract)
+        sample = verify_execution_assessment(plan, method, execution_sources=contract)
         certificate = read_json(completion)
+        verify_preflight_matches(certificate, sample, rows)
         for field, path in (
             ("profile_sha256", profile),
             ("manifest_sha256", run_dir / "manifest.json"),
@@ -509,7 +543,7 @@ def run(
     ):
         raise ValueError("Frozen implementation or plan changed")
     if sample_case_ids is None:
-        verify_execution_assessment(plan, method)
+        sample = verify_execution_assessment(plan, method)
     if sample_case_ids is not None:
         if set(contract["case_ids"]) != set(sample_case_ids) or len(rows) != len(sample_case_ids):
             raise ValueError("Execution preflight is incomplete")
@@ -537,6 +571,8 @@ def run(
             else {"certified": True}
         ),
     }
+    if sample:
+        certificate["preflight_response_matches"] = preflight_response_matches(sample, rows)
     save_json(source / ("measurement.json" if live else "certificate.json"), certificate)
     return {"run": str(source), "cases": len(rows), "scores": result["scores"]}
 
@@ -580,13 +616,30 @@ def execution_preflight(
         ):
             raise ValueError("Execution assessment already binds a different plan")
     groups = {}
-    for case_id in sorted(truth):
-        groups.setdefault(truth[case_id].get("domain", "product"), []).append(case_id)
-    selected = []
+    representatives = {}
+    # Formal execution starts at the first ID. Sample from the other end so
+    # readiness questions do not immediately recur as timed observations.
+    for case_id in sorted(truth, reverse=True):
+        case = truth[case_id]
+        representatives.setdefault(case.get("source_media_type", "text/html"), case_id)
+        groups.setdefault(case.get("domain", "product"), []).append(case_id)
+    if sample_size < len(representatives):
+        raise ValueError("Preflight sample must cover every source media type")
+    selected = list(representatives.values()) if len(representatives) > 1 else []
+    for cid in selected:
+        groups[truth[cid].get("domain", "product")].remove(cid)
     while len(selected) < min(sample_size, len(truth)):
         for group in groups.values():
             if group and len(selected) < sample_size:
                 selected.append(group.pop(0))
+    precall = run_dir / "certification-precall.json"
+    if precall.exists():
+        frozen = read_json(precall).get("sample_case_ids")
+        if (not isinstance(frozen, list) or len(frozen) != len(selected)
+                or not all(isinstance(cid, str) and cid in truth for cid in frozen)
+                or len(set(frozen)) != len(frozen)):
+            raise ValueError("Invalid frozen preflight selection or changed sample size")
+        selected = frozen
     receipt_path = run_dir / "execution-preflight.json"
     result = run(home, profile, method, run_dir, sample_case_ids=selected)
     _, rows = load_run(run_dir)
@@ -623,6 +676,8 @@ def execution_preflight(
             "evidence_sha256": digest(receipt_path.read_bytes()),
         },
     }
+    if any(native_failure_stage(row) == "fetch_configuration" for row in rows):
+        raise ValueError("Provider rejected the fetch configuration during preflight")
     summary = assess_execution(assessment, evidence_root=assessment_output.parent)
     if assessment_output.exists() and read_json(assessment_output) != assessment:
         raise ValueError("Execution assessment already exists with different contents")

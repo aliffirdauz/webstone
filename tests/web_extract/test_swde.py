@@ -1447,6 +1447,7 @@ def test_custom_schema_projection_retains_fields_and_invalid_types(method):
         "browserbase-json": {"statusCode": 200, "content": value},
         "oxylabs-json": {"results": [{"json": value}]},
         "scrapegraph-extract": {"json": value},
+        "scrapfly-json": {"result": {"extracted_data": {"data": value}}},
         "zyte-custom": {"customAttributes": {"values": value}},
     }[method]
     assert pipeline.normalize(method, payload, schema={"type": "object"}) == value

@@ -97,3 +97,9 @@ def test_invalid_body_configuration_never_opens_a_connection(monkeypatch, body, 
     with pytest.raises(error):
         http_client.request("https://api.example/upload", body=body, json_body=json_body)
     opener.assert_not_called()
+
+
+def test_incomplete_response_is_a_collection_error(endpoint):
+    url, _ = endpoint
+    with pytest.raises(http_client.ResponseTooLarge, match="max_bytes"):
+        http_client.request(url, method="POST", body=b"test", max_bytes=3)

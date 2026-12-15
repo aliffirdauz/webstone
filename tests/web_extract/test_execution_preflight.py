@@ -109,6 +109,9 @@ def test_preflight_is_separate_and_full_collection_requires_its_bound_assessment
         assert not (diagnostic / "certificate.json").exists()
         contract, rows = load_run(diagnostic)
         assert contract["kind"] == "execution_preflight" and len(rows) == 2
+        assert set(contract["case_ids"]) == set(sorted(
+            read_json(home / "dataset/dataset/ground-truth.json")
+        )[-2:])
         original_receipt = (diagnostic / "execution-preflight.json").read_bytes()
         execution_preflight(
             home,
@@ -131,7 +134,16 @@ def test_preflight_is_separate_and_full_collection_requires_its_bound_assessment
         )
         run(home, final, "cloudflare-json", measured)
         assert call.call_count == 5
-        assert read_json(measured / "certificate.json")["case_count"] == 3
+        certificate = read_json(measured / "certificate.json")
+        assert certificate["case_count"] == 3
+        assert certificate["preflight_response_matches"] == []
+        from harness.web_extract.pipeline import save_json
+
+        save_json(measured / "certificate.json",
+                  {**certificate, "preflight_response_matches": [rows[0]["case_id"]]})
+        with pytest.raises(ValueError, match="Preflight response matches"):
+            run(home, final, "cloudflare-json", measured)
+        save_json(measured / "certificate.json", certificate)
         (diagnostic / "execution-preflight.json").write_text(
             "changed readiness evidence", encoding="utf-8"
         )
@@ -239,3 +251,60 @@ def test_preflight_cannot_authorize_a_changed_collector_but_frozen_evidence_stay
         certification.verify_execution_assessment(
             read_json(final), "cloudflare-json", execution_sources=contract
         )
+
+
+def test_preflight_covers_distinct_media_and_rejects_incompatible_fetch(tmp_path):
+    from harness.web_extract.pipeline import save_json
+
+    home = create(tmp_path / "example")
+    make_live(home)
+    candidate = tmp_path / "plan.json"
+    with patch("harness.web_extract.certification.validate_dataset"):
+        create_plan(home, ["firecrawl-json"], candidate)
+    source = home / "dataset/dataset/ground-truth.json"
+    truth = read_json(source)
+    document = sorted(truth)[-1]
+    truth[document]["source_media_type"] = "application/pdf"
+    save_json(source, truth)
+    sample = tmp_path / "sample"
+    sample.mkdir()
+    assessment = tmp_path / "assessment.json"
+    args = (home, candidate, "firecrawl-json", sample, assessment)
+    with patch("harness.web_extract.certification.run") as run:
+        with pytest.raises(ValueError, match="media type"):
+            execution_preflight(*args, sample_size=1)
+        run.assert_not_called()
+        save_json(sample / "manifest.json", {})
+        def collect_sample(*args, sample_case_ids):
+            save_json(sample / "certification-precall.json", {
+                "started_at_unix": 0, "sample_case_ids": sample_case_ids
+            })
+
+        run.side_effect = collect_sample
+        failure = {"response": {"error": {"type": "fetch_provider_config"}}}
+        with patch("harness.web_extract.certification.load_run", return_value=({}, [{}, failure])):
+            with pytest.raises(ValueError, match="rejected the fetch configuration"):
+                execution_preflight(*args, sample_size=2)
+        assert document in run.call_args.kwargs["sample_case_ids"]
+        assert not assessment.exists()
+
+
+def test_preflight_matches_require_complete_response_and_same_request():
+    import json
+
+    from harness.web_extract.certification import preflight_response_matches
+
+    raw = {"request_id": "req-1", "result": {"value": "answer"}}
+    row = {"method": "service", "case_id": "q", "http_status": 200, "input_sha256": "digest",
+           "request": {"prompt": "question"}, "response": raw, "response_text": json.dumps(raw)}
+    assert preflight_response_matches([row], [{**row, "elapsed_seconds": 0.5}]) == ["q"]
+    for delta in (
+        {"case_id": "other"}, {"method": "other"}, {"http_status": 502},
+        {"response_text": None}, {"response_text": " " + row["response_text"]},
+        {"request": {"prompt": "changed"}}, {"input_sha256": "other"},
+        {"response": {**raw, "request_id": "req-2"}},
+    ):
+        assert not preflight_response_matches([row], [{**row, **delta}])
+    for payload in ({"value": "answer"}, {}, None):
+        anonymous = {**row, "response": payload, "response_text": json.dumps(payload)}
+        assert not preflight_response_matches([anonymous], [anonymous])

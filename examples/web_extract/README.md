@@ -1507,6 +1507,30 @@ Per-method `result_reviews` records reviewed/total counts, the actual review sco
 and unresolved work; it must cover every participant. Known-verdict audits do not
 become blind review by composition.
 
+For a mixed-edition leaderboard, set `dataset_edition` in each report's external
+content. The archived report supplies its own edition. Use `replace_current: true`
+on an archived method selection only when it supersedes the same method on the
+board. Give the new run a distinct participant ID. The summary, latency and home
+review tables then select the complete replacement run together. The historical
+case inventory and review page keep their original inputs and judgments.
+
+For live request files the dispatcher verifies the public URL, query and schema
+before calling the native interface. Media overrides use frozen source metadata.
+New preflights sample from the end of the ordered population to reduce immediate
+repetition. Resumes retain the frozen selection. The completion receipt lists
+matches between preflight and formal calls with identical requests and complete
+response text including an identifier. A match flags possible reuse without
+changing the score or latency. It cannot identify the caching layer.
+
+Both HTTP transports limit provider responses to 64 MiB per call, measured
+after decoding on the compressed transport. Exceeding this collection budget
+retains an execution error and blocks completion instead of scoring a partial answer.
+
+Preflight samples must cover all declared media types. A native configuration
+rejection blocks readiness. Keep native errors and field-level diagnostics
+separate from the saved acceptance decision. The reader compares an instructed
+schema to its reconstructed request while preserving historical evidence bytes.
+
 #### Per-query result details
 
 A query diagnostic may bind `query_details: {path, sha256}` to an external

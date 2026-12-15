@@ -71,6 +71,15 @@ def request_body(plan, model, case):
     return {**model["parameters"], "model": model["model"], "messages": messages, "stream": True}
 
 
+def transport_interrupted(response):
+    """A deadline before headers leaves delivery unknown. Never auto-retry it."""
+    error = response.get("error", "")
+    return error.startswith(TRANSPORT_ERRORS) or (
+        error.startswith(("TimeoutError:", "ReadTimeout:"))
+        and response.get("http_status") is None and not response.get("events")
+    )
+
+
 def repairable_transport_failure(response):
     """Recover delivery failures, never a completed answer or model budget failure."""
     if response.get("success") or response.get("transport_complete"):
@@ -343,7 +352,14 @@ def stream_call(payload, *, timeout):
 
 def _execute(payload):
     model, body, timeout = payload
-    result = stream_call((model, body), timeout=timeout)
+    started = time.monotonic()
+    try:
+        result = stream_call((model, body), timeout=timeout)
+    except TimeoutError as exc:
+        # The wall deadline can expire during connection setup before stream processing.
+        result = {"success": False, "transport_complete": False, "events": [],
+                  "error": redact(f"TimeoutError: {exc}"),
+                  "elapsed_seconds": time.monotonic() - started}
     if model.get("telemetry_endpoint"):
         started = time.monotonic()
         try:
@@ -497,7 +513,7 @@ def collect(plan_path, output, *, phase, repair=None):
                     raise ValueError("Resolve the retained account denial before a new contract")
                 if repairable_transport_failure(prior):
                     raise ValueError("Resolve retained transport failure through a frozen repair")
-                if prior.get("error", "").startswith(TRANSPORT_ERRORS):
+                if transport_interrupted(prior):
                     raise ValueError("Reconcile retained transport failure before continuing")
                 continue
             pending = target.with_suffix(".pending")
@@ -573,7 +589,7 @@ def collect(plan_path, output, *, phase, repair=None):
             blocker = access_blocker({"http_status": result.get("http_status"), "response": result})
             if blocker:
                 raise RuntimeError("Model account blocked: " + blocker)
-            if result.get("error", "").startswith(TRANSPORT_ERRORS):
+            if transport_interrupted(result):
                 raise RuntimeError("Model transport failed; retained call requires reconciliation")
 
         run_jobs(jobs, _execute, commit, policy, prepare=prepare)

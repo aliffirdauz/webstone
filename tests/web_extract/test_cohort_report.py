@@ -790,6 +790,8 @@ def test_report_defaults_and_saved_primary_use_shared_language_policy(tmp_path, 
 def test_configured_host_redaction_does_not_depend_on_one_deployment(tmp_path, monkeypatch):
     import harness.web_extract.report as report
 
+    monkeypatch.delenv("WEB_EXTRACT_PUBLICATION_HOSTS", raising=False)
+    monkeypatch.setattr(report, "repository_root", lambda: tmp_path / "absent-settings")
     home = create(tmp_path / "first")
     source = home / "runs/example-v1"
     manifest = read_json(source / "manifest.json")
