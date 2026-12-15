@@ -865,6 +865,32 @@ def _firecrawl_json_request(
     return "https://api.firecrawl.dev/v2/scrape", headers, body
 
 
+def _mrscraper_request(
+    method,
+    html,
+    source_url,
+    fixture_url,
+    *,
+    timeout,
+    home,
+    native_options,
+    schema=None,
+    prompt=None,
+):
+    blocked = _require_fixture(fixture_url)
+    if blocked:
+        return blocked
+    # The API has no schema field; its documented form appends the schema to the prompt.
+    text = prompt or (method.schema_prompt if schema is not None else PRODUCT.instructions)
+    body = {
+        "url": fixture_url,
+        "agent": "general",
+        "prompt": text + "\n\nJson Schema:\n" + json_dumps(schema or SCHEMA),
+    }
+    headers = {"x-api-token": os.environ["MRSCRAPER_API_TOKEN"]}
+    return f"https://api.mrscraper.com/?html=false&timeout={int(timeout)}", headers, body
+
+
 def _oxylabs_request(
     method,
     html,
@@ -1446,6 +1472,19 @@ register_method(
     request=_browserbase_request,
     project=_browserbase_project,
     request_settings={"follow_redirects": True},
+)
+register_method(
+    "mrscraper-json",
+    keys=("MRSCRAPER_API_TOKEN",),
+    input="url",
+    custom_schema=True,
+    schema_prompt="Extract the fields defined by the schema.",
+    task_prompt_location="prompt",
+    request=_mrscraper_request,
+    project=lambda payload, preserve_native_types: payload.get("data"),
+    usage=lambda payload: (
+        {"token_usage": payload["token_usage"]} if "token_usage" in payload else {}
+    ),
 )
 
 

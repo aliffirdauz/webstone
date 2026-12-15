@@ -477,6 +477,7 @@ Historical predictions are separate from new measurements.
 | `zyte-product` | Product extraction, `userHtml` | Uploaded HTML with original URL as context |
 | `diffbot-product` | Product API POST | Raw uploaded HTML with original URL as context |
 | `browserbase-json` | Native JSON extraction | Frozen HTTPS URL and JSON Schema; built-in extraction |
+| `mrscraper-json` | Scrape JSON, `general` agent | Frozen HTTPS URL and JSON Schema in the prompt |
 
 The hosted API cohort uses each provider's built-in extraction. Browserbase JSON
 uses only the Browserbase API key. The separately registered hosted Stagehand route

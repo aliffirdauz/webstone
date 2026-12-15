@@ -311,6 +311,7 @@ def test_new_plan_freezes_one_url_for_every_participant(home, tmp_path):
         "scrapegraph-extract",
         "firecrawl-json",
         "oxylabs-json",
+        "mrscraper-json",
         "browserbase-json",
     ],
 )
