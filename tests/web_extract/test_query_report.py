@@ -5,6 +5,65 @@ from harness.reporting.presentation import check_presentation
 from harness.web_extract import query_report
 
 
+def test_archived_edition_enters_board_without_replacing_current_tasks(tmp_path):
+    import json
+    import zipfile
+
+    from harness.web_extract.pipeline import digest
+
+    source = {
+        "cases": {"new-a": {"page_id": "page"}, "new-b": {"page_id": "page"}},
+        "methods": {"engine": {
+            "page_all_correct": {"accepted": 0, "total": 1, "rate": 0},
+            "results": {
+                cid: {"accepted": cid == "new-a", "structured": True, "http_status": 200}
+                for cid in ("new-a", "new-b")
+            },
+        }},
+    }
+    raw = json.dumps(source).encode()
+    manifest = {"mode": "query-diagnostic", "case_count": 2,
+                "files": {query_report.DATA: digest(raw)},
+                "method_labels": {"engine": "Source engine"},
+                "prices": {"engine": {"usd_per_1000": "Unavailable"}}}
+    manifest_raw = json.dumps(manifest).encode()
+    archive = tmp_path / "source.zip"
+    with zipfile.ZipFile(archive, "w") as bundle:
+        bundle.writestr("report-manifest.json", manifest_raw)
+        bundle.writestr(query_report.DATA, raw)
+    model = {"participants": {"current": {}},
+             "assets": [{"path": "assets/source.zip", "source": str(archive),
+                         "sha256": digest(archive.read_bytes())}],
+             "leaderboard_reports": [{"archive": "assets/source.zip",
+                                      "manifest_sha256": digest(manifest_raw),
+                                      "methods": {"engine": {
+                                          "participant": "other-edition",
+                                          "label": "Engine · other edition",
+                                          "source_label": "Source engine"}}}]}
+    current = {"cases": {"old": {}}, "methods": {"current": {
+        "results": {"old": {"accepted": False, "structured": False, "http_status": None}},
+        "page_all_correct": {"accepted": 0, "total": 1}}}}
+    current["leaderboard_reports"] = query_report.archived_leaderboard_reports(model)
+    board, labels, _ = query_report.leaderboard_view(current, {"current": "Current"}, {})
+    document = BeautifulSoup(query_report.metric_table(board, labels), "html.parser")
+    rows = [[c.get_text(strip=True) for c in row.select("td")]
+            for row in document.select("tbody tr")]
+    assert rows[0][:3] == ["Engine · other edition", "1 / 2", "50.00%"]
+    assert rows[1][:3] == ["Current", "0 / 1", "0.00%"]
+    assert set(current["methods"]) == {"current"}
+    assert board["cases"] == current["cases"]
+    check_presentation(document)
+    model["leaderboard_reports"][0]["methods"]["engine"]["participant"] = "current"
+    with pytest.raises(ValueError, match="participant or population"):
+        query_report.archived_leaderboard_reports(model)
+    model["leaderboard_reports"][0]["methods"]["engine"]["participant"] = "other-edition"
+    with zipfile.ZipFile(archive, "a") as bundle:
+        bundle.writestr("undeclared.txt", "unbound file")
+    model["assets"][0]["sha256"] = digest(archive.read_bytes())
+    with pytest.raises(ValueError, match="files differ"):
+        query_report.archived_leaderboard_reports(model)
+
+
 def test_query_comparison_ranks_exact_acceptance_and_keeps_transport_count():
     cases = {"one": {"page_id": "page"}, "two": {"page_id": "page"}}
 
@@ -122,6 +181,39 @@ def synthetic_query_report(tmp_path, monkeypatch):
     report.build(output, content, home=home, profile=profile, language="zh")
     report.check(output, profile=profile, home=home)
     return output, profile, home
+
+
+def test_release_rejects_hidden_archived_leaderboard_row(synthetic_query_report):
+    from copy import deepcopy
+
+    from harness.web_extract import report
+    from harness.web_extract.pipeline import digest, read_json, save_json
+
+    previous, profile, home = synthetic_query_report
+    frozen = previous.parent / "frozen-matrix.json"
+    matrix = read_json(frozen)
+    method = next(iter(matrix["methods"]))
+    model = read_json(profile.parent / "content.json")
+    matrix["leaderboard_reports"] = [{
+        "methods": {"another-edition": deepcopy(matrix["methods"][method])},
+        "labels": {"another-edition": "Another edition"},
+        "prices": {"another-edition": model["prices"][method]},
+    }]
+    save_json(frozen, matrix)
+    output = previous.parent / "extended-report"
+    report.build(output, profile.parent / "content.json", home=home, profile=profile, language="zh")
+    report.check(output, profile=profile, home=home)
+    path = output / "zh/index.html"
+    document = BeautifulSoup(path.read_text(), "html.parser")
+    rows = document.select("[data-core-metrics] tbody tr")
+    row = next(row for row in rows if "Another edition" in row.get_text())
+    row.decompose()
+    path.write_text(str(document))
+    manifest = read_json(output / "report-manifest.json")
+    manifest["files"]["zh/index.html"] = digest(path.read_bytes())
+    save_json(output / "report-manifest.json", manifest)
+    with pytest.raises(ValueError, match="comparison differs"):
+        report.check(output, profile=profile, home=home)
 
 
 @pytest.mark.parametrize("release", [False, True])

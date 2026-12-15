@@ -123,6 +123,14 @@ saved-only presentation path may retain a historical evaluator while acquisition
 continues to require the runtime evaluator. Dataset inventories must expose full
 queries, schemas and references and pass the semantic task-detail release gate.
 
+To show a complete published query edition directly on the home leaderboard,
+use `leaderboard_reports`: bind a report ZIP already declared in `assets`, its
+manifest hash, and source-method/participant/label selections. The owner verifies
+the complete archive and derives summary and latency rows from its saved matrix.
+Keep edition names visible in labels and preserve each source's denominators,
+references, scorer, review scope and full detail archive. These summary rows do
+not join the current edition's per-case comparison or get rescored against it.
+
 Web Extract query reports with per-case detail inputs must use the maintained
 `query_details` reader and the existing report shell. Result links target the
 selected method on the case page. Verify the original answer, reference, scoring
