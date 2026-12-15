@@ -16,6 +16,43 @@ from harness.web_extract.pipeline import (
 from tests.web_extract.test_saved_query_evidence import saved_native
 
 
+@pytest.mark.parametrize("damage", [None, "summary", "population"])
+def test_frozen_public_details_retain_views_and_reject_different_scores(detail_report, damage):
+    from copy import deepcopy
+
+    output, _, matrix, _, records, receipts, *_ = detail_report
+    save_json(output / "data/query-results.json", matrix)
+    cid = next(iter(records))
+    name = "public-evidence/query-details/" + query_details.case_route(cid) + ".json"
+    record = deepcopy(records[cid])
+    if damage == "summary":
+        method = next(iter(record["methods"]))
+        record["methods"][method]["summary"]["accepted"] = not (
+            record["methods"][method]["summary"]["accepted"]
+        )
+        save_json(output / name, record)
+        receipts = deepcopy(receipts)
+        receipts[0]["published_sha256"] = digest((output / name).read_bytes())
+    manifest = {"mode": "query-diagnostic", "public_evidence_views": receipts,
+                "files": {relative: digest((output / relative).read_bytes())
+                          for relative in ("data/query-results.json", name)}}
+    save_json(output / "report-manifest.json", manifest)
+    index = {"schema": "web-extract-query-details/1", "published_report": {
+        "path": str(output / "report-manifest.json"),
+        "sha256": digest((output / "report-manifest.json").read_bytes())}}
+    if damage == "population":
+        matrix = deepcopy(matrix)
+        matrix["cases"][cid]["reference"] = {"changed": True}
+    target = output.parent / "retained-public-views"
+    if damage:
+        with pytest.raises(ValueError, match="differ"):
+            query_details.published_details(index, matrix, target)
+    else:
+        actual, selected = query_details.published_details(index, matrix, target)
+        assert actual == records and selected == receipts
+        assert (target / name).read_bytes() == (output / name).read_bytes()
+
+
 @pytest.fixture
 def detail_report(tmp_path):
     source, _, home, truth = saved_native(tmp_path)

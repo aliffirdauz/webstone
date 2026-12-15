@@ -130,6 +130,11 @@ the complete archive and derives summary and latency rows from its saved matrix.
 Keep edition names visible in labels and preserve each source's denominators,
 references, scorer, review scope and full detail archive. These summary rows do
 not join the current edition's per-case comparison or get rescored against it.
+For presentation-only rebuilds of a complete frozen query matrix, a detail index
+may bind `published_report` to its source manifest (`path` and `sha256`). The
+existing detail reader verifies matching tasks, methods and saved verdicts before
+reusing the exact public bytes and original projection receipts. Keep source
+evidence immutable; do not reprocess private answers to change a public layout.
 
 Web Extract query reports with per-case detail inputs must use the maintained
 `query_details` reader and the existing report shell. Result links target the

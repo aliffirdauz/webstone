@@ -58,6 +58,13 @@ def input_authorities(model, content):
         raise ValueError("Query detail index must be beside the external content")
     _, index = read_bound({"path": str(path), "sha256": binding["sha256"]}, {})
     paths = [path]
+    if index.get("published_report"):
+        source = index["published_report"]
+        _, manifest = read_bound(source, {})
+        root = Path(source["path"]).parent
+        paths.extend(root / name for name in manifest["files"]
+                     if name == "data/query-results.json"
+                     or name.startswith("public-evidence/query-details/"))
 
     def visit(node):
         if isinstance(node, dict):
@@ -71,6 +78,45 @@ def input_authorities(model, content):
 
     visit(index)
     return tuple(dict.fromkeys(paths))
+
+
+def published_details(index, matrix, output):
+    """Reuse a frozen report's public views without reprocessing its private originals."""
+    binding = index["published_report"]
+    cache = {}
+    _, manifest = read_bound(binding, cache)
+    if (index.get("schema") != "web-extract-query-details/1"
+            or manifest.get("mode") != "query-diagnostic"):
+        raise ValueError("Published query details require a frozen query report")
+    root = Path(binding["path"]).parent
+
+    def verified(name):
+        if Path(name).is_absolute() or ".." in Path(name).parts:
+            raise ValueError("Unsafe published query detail path")
+        return read_bound({"path": str(root / name), "sha256": manifest["files"][name]}, cache)
+
+    _, previous = verified("data/query-results.json")
+    if any(previous[key] != matrix[key] for key in ("cases", "methods")):
+        raise ValueError("Published query detail population or scores differ")
+    receipts = {r["path"]: r for r in manifest["public_evidence_views"]
+                if r["path"].startswith("public-evidence/query-details/")}
+    records, selected = {}, []
+    for cid in matrix["cases"]:
+        name = "public-evidence/query-details/" + case_route(cid) + ".json"
+        raw, record = verified(name)
+        receipt = receipts[name]
+        if (record["case_id"] != cid or set(record["methods"]) != set(matrix["methods"])
+                or receipt["published_sha256"] != digest(raw)
+                or any(record["methods"][method]["summary"] != value["results"][cid]
+                       for method, value in matrix["methods"].items())):
+            raise ValueError("Published query detail identity or verdict differs")
+        records[cid] = record
+        selected.append(receipt)
+        if output is not None:
+            path = output / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(raw)
+    return records, selected
 
 
 def _source(binding, kind):
@@ -358,6 +404,8 @@ def assemble(matrix, model, content, home, *, output=None):
         raise ValueError("Unsafe query detail index")
     cache = {}
     _, index = read_bound({"path": str(index_path), "sha256": binding["sha256"]}, cache)
+    if index.get("published_report"):
+        return published_details(index, matrix, output)
     if index.get("schema") != "web-extract-query-details/1" or set(index["methods"]) != set(
         matrix["methods"]
     ):
