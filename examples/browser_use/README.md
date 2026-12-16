@@ -97,3 +97,31 @@ Keep automatic evaluator failure location separate from reviewed root cause. A r
 Every failed result detail must expose the evidenced failure stage, the programmatic evaluator classification, the exact evaluator/runtime error, the reviewed root cause or its unverified state, the remediation owner/status, a link to the relevant trajectory step, sanitized logs, and the last public trace frames when available. Distinguish a failed BrowserTool action from the last successful action before evaluator rejection. Provide a shared HTML evidence viewer as well as a raw JSON link because static hosts may not preview JSON reliably; load the selected JSON on demand and never duplicate complete evidence payloads into every result page. Extract frames only from ordered Playwright `screencast-frame` events, validate full-page dimensions and provenance, and never treat arbitrary trace resources as screenshots. Label frames as last observed pages, not as exact error screenshots unless the evidence proves that timing.
 
 Keep official scores immutable when diagnosis finds benchmark/evaluator, site, shared-environment, or frozen-reference interference. Quarantine affected tasks across all configurations in a clearly labeled post-hoc diagnostic subset, record remediation in `research/browser-use-remediation.json`, and readmit them only after a preregistered full-scope rerun.
+
+## Diagnose spoken requests on a browser fixture
+
+For a local experiment, reset the page before each trial and give the same agent
+the recorded request and its original written instruction in separate sessions.
+Use a distinct case ID per language, speaker and repetition. Keep the recording,
+fixture, targets and configuration fixed across methods. This offline comparison
+does not run WebArena-Verified or change its scores.
+
+```python
+from harness.browser_use.voice import compare_inputs
+
+initial = {"draft": "", "events": []}
+targets = {"edit": {"draft": "hello", "events": []}, "conversation": None}
+rows = [
+    dict(method="demo", case="edit", mode="text", started=True, state=targets["edit"]),
+    dict(method="demo", case="edit", mode="voice", started=False, state=initial),
+    dict(method="demo", case="conversation", mode="voice", started=False, state=initial),
+]
+assert compare_inputs(initial, targets, rows)["text_only"] == ["edit"]
+```
+
+Read state from the page. Include an ordered log of irreversible actions so a
+later undo cannot hide a send. Use string fields and lists of strings. Record
+`started` when the agent accepts a task, even if it never changes the page.
+An ignored command counts as a miss. A conversation is a voice-only control
+and counts toward false starts. Leave unavailable systems out of the comparison.
+Never fill missing observations with the initial state.
