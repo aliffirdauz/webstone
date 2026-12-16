@@ -36,7 +36,7 @@
         },
         "body_coverage.py": {
           "before_sha256": "a349a1db3d5de9d63d33443572c4d8f48afb8a7f88d03090625407fddf7b6137",
-          "after_sha256": "d7d4a23c7ac55391900a2dcb81cf2d3917aad5ef88ac181eed0ddaf5f3374384"
+          "after_sha256": "ad08fc6e203fa9de55d5b825d2c264081c807b0255665c2cdc919c3c4bcf8532"
         },
         "cli.py": {
           "before_sha256": "46b7bd246e8b56bc03c7d35309a7ec48419c37f54bb05bc6a144cfd3c527e194",
@@ -44,11 +44,11 @@
         },
         "composite_tasks.py": {
           "before_sha256": "b3281beb921bbfbddb1ca69f17cedc7af303965eb9039c383d602287c85b1e3d",
-          "after_sha256": "27212634eb538b536505c12c06f97745aaf7ac1f1370638b349bdc0366dece3e"
+          "after_sha256": "95175032335489f6d492c3fcb6ae47894ca5ce748c999d6c593dee3c38d4d6c3"
         },
         "document_structure.py": {
           "before_sha256": "bb0f2562048b45f2eaa08f5be5ce191f995eeb33f06274b1646a71825eff4312",
-          "after_sha256": "91cd5ac28453b9bc9f208a92cb701cc20bef3ce2cbd71d1afe555ece32f2b63a"
+          "after_sha256": "197562832d7acc8a9f96aeb3a627a72fc0c499a6874e64eaa86c1a7569a22c68"
         },
         "dynamic_entry_matching.py": {
           "before_sha256": "206f483bac2f11280f2ecc04f8d6aeb61ea68a2a1b47ac2abee3ded219f3e4d3",
@@ -56,7 +56,7 @@
         },
         "dynamic_lists.py": {
           "before_sha256": "c2d9bedf1c82818f88f4e5db3c52caa5a064ba1d6fddb3814d38fdea5601957c",
-          "after_sha256": "47e751e2ef64498df3c90af36e1b6ef43ee90db8f1413295706256151072e4a5"
+          "after_sha256": "cd42204feac875059e7f91af7ca57e3c749ed5eea3514d51ceee87c2615886de"
         },
         "file_acceptance.py": {
           "before_sha256": "4f886206705c015baa3744d669cc851778aa595819394c5b149fd4803a9f40d1",
@@ -72,7 +72,7 @@
         },
         "metrics.py": {
           "before_sha256": "f9281d535fd8830069019fcc918f4a02a60471ee20f2e61069ee3d1696ba51ba",
-          "after_sha256": "92f8618f6b67c217cbfbc825cec0f2480f620411a85b0766aa8e17a0edea3014"
+          "after_sha256": "7a1cc991c8b2a390db8abce7d82530a1746bc529797fd5835d7ae949747e89e7"
         },
         "models.py": {
           "before_sha256": "1900f2691f29a87696bcdd13a226b7e6f4f1c593ec20cae120c844b1963c96fe",
@@ -84,7 +84,7 @@
         },
         "reference_quality.py": {
           "before_sha256": "b381c5c8d303df9259fa2a7ddddd808de7a0974a36a895211a6aeae371b3a34c",
-          "after_sha256": "0eaeb337cc8bb9e0fe52c12572a2ab7531ee2d5e278bb8f273d2ef65a2d6303e"
+          "after_sha256": "c9d9aeb4a587cf44a82a9e8ec0923f01d77e529a047a73d80928b5870cc2f3e8"
         },
         "required_components.py": {
           "before_sha256": "30ef963a179248ff9ce5addd9e2a3e26693508a921f42c5145477995a42f2e07",
@@ -108,11 +108,11 @@
         },
         "stable_tasks.py": {
           "before_sha256": "f12632c4ce8d0d2ed7f07a1725534f903913db7f121c5f941d071d3c47b83787",
-          "after_sha256": "0cc1d788bcf7c0bc433903c840344d9efa10cf586b63595182e79d562c0cd44b"
+          "after_sha256": "112995f171424d52603c1ab1a7b905b76bd1ccf80ac26e281ab5bccaeb4c2bc4"
         },
         "structured_tables.py": {
           "before_sha256": "16f0f9295b92fd25f43e2474be445380d85f5259b364c99c9be93154e98d8ba8",
-          "after_sha256": "a57dcf3f5ef92077b7e4d07c1cf1ef308564cfb5385de813ba584a6546dad320"
+          "after_sha256": "b52064dffb8c458e4a2a71ccc715767871529395cc1788460019a92b88479a59"
         },
         "versions.py": {
           "before_sha256": "be877ddbdefb9df073483b63400400301c59a05a86cffbd6efc721575149cd0f",
@@ -121,6 +121,10 @@
         "annotation_revisions.py": {
           "before_sha256": "98792092a82af477cf2b975c62e37378e75c083bf8370d75d65e08fd25f3d843",
           "after_sha256": "79d49de1020c6465438be004a92c3dbefb45de552f3d37eb35cab53460ebaf0e"
+        },
+        "content_scopes.py": {
+          "before_sha256": "d9e1031b75639b957e0308a6cda65b4f18f94ffccb230ebc35ee79f71f6e8bbf",
+          "after_sha256": "3ca89548257447c8e8c1488ad22829d9bba19436359c0036dfc7c953c8e4fed8"
         }
       },
       "corrections": [
@@ -4401,6 +4405,90 @@
           "tests": [
             "tests/benchmarks/test_current_scoring_controls.py",
             "tests/benchmarks/webfetch/test_record_scope_exclusions.py"
+          ]
+        },
+        {
+          "modules": [
+            "body_coverage.py",
+            "composite_tasks.py",
+            "content_scopes.py",
+            "document_structure.py",
+            "dynamic_lists.py",
+            "metrics.py",
+            "reference_quality.py",
+            "stable_tasks.py",
+            "structured_tables.py"
+          ],
+          "root_cause": "Markdown controls and mixed HTML boundaries could move ownership between headings, records and tables. Escaped literal runs caused repeated scans. Scoped evidence must preserve the original acquisition identity.",
+          "regression_ids": [
+            "named-link-code-mask-valid-sibling",
+            "named-link-code-mask-invalid-prefix",
+            "native-serialization-first-markdown-table",
+            "native-serialization-first-html-table",
+            "native-serialization-wrong-first-markdown-table",
+            "native-serialization-incomplete-first-markdown-table",
+            "native-serialization-wrong-first-html-table",
+            "native-serialization-fenced-example-before-table",
+            "native-serialization-fenced-example-before-wrong-table",
+            "native-serialization-heading-span-copy",
+            "native-serialization-heading-local-link",
+            "native-serialization-heading-copy-link",
+            "native-serialization-heading-wrong-words",
+            "native-serialization-heading-missing-body",
+            "native-serialization-heading-literal-span",
+            "native-serialization-table-scope-permalink",
+            "native-serialization-table-scope-wrong-title",
+            "native-serialization-body-inline-span",
+            "native-serialization-body-missing-ending",
+            "native-serialization-card-toolbar-preface",
+            "native-serialization-card-missing-description",
+            "native-serialization-card-unexpected-plain-prefix-record",
+            "native-serialization-card-unexpected-prefix-record",
+            "native-serialization-operation-self-echo",
+            "native-serialization-operation-other-path",
+            "native-serialization-operation-no-summary",
+            "native-serialization-mixed-directory-lines",
+            "native-serialization-mixed-directory-prose",
+            "native-serialization-escape-run-sibling",
+            "native-serialization-escape-run-prose",
+            "native-serialization-django-stable-alias",
+            "native-serialization-django-captured-release",
+            "native-serialization-django-other-release",
+            "native-serialization-django-wrong-host",
+            "native-serialization-django-missing-entry",
+            "native-serialization-prose-heading-markdown",
+            "native-serialization-prose-heading-empty-span",
+            "native-serialization-prose-heading-visible-span",
+            "native-serialization-prose-heading-missing-words",
+            "native-serialization-prose-heading-hidden-words",
+            "native-serialization-prose-heading-fenced-literal",
+            "native-serialization-prose-heading-escaped-literal",
+            "native-serialization-prose-heading-html-literal",
+            "native-serialization-prose-heading-excluded-aside",
+            "native-serialization-prose-heading-only-in-excluded-aside",
+            "native-serialization-leading-html",
+            "native-serialization-comment-table",
+            "native-serialization-hidden-table",
+            "native-serialization-empty-first",
+            "native-serialization-indented-example",
+            "native-serialization-inline-example",
+            "native-serialization-heading-linked-title",
+            "native-serialization-heading-other-anchor",
+            "native-serialization-heading-hidden-body",
+            "native-serialization-heading-displayed-tag",
+            "native-serialization-full-heading-url",
+            "native-serialization-table-link-only-Records",
+            "native-serialization-table-link-only-Other",
+            "native-serialization-card-intruder",
+            "native-serialization-operation-unmarked",
+            "native-serialization-operation-uppercase",
+            "native-serialization-operation-empty-unbound"
+          ],
+          "tests": [
+            "tests/benchmarks/webfetch/test_native_serialization_scoring.py",
+            "tests/benchmarks/webfetch/test_named_link_code_mask_performance.py",
+            "tests/test_local_revision.py",
+            "tests/test_local_task_replacement.py"
           ]
         }
       ],

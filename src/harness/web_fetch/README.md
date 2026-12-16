@@ -1497,6 +1497,7 @@ history reduction.
 
 `local_revision.revise_local_snapshot(source, configuration)` only rescores a separate saved snapshot.
 Run it as `webstone revise SOURCE --config CONFIG.json`; `webstone revise --help` lists the configuration keys.
+Scoped edits preserve the original task prompts, evidence and scope versions.
 Changed contracts require `rule_revision: true`. Its receipt binds the predecessor,
 selected complete method/task scope, regression IDs, source hashes, explicit contract
 changes, actual scoring time and verdict changes. Physical output bytes, call identities,

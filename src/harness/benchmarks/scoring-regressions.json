@@ -88639,6 +88639,2011 @@
       "artifact": "First complete quotation\nSecond complete quotation\nBo Example",
       "ok": true,
       "expected_task_pass": false
+    },
+    {
+      "id": "named-link-code-mask-valid-sibling",
+      "failure_mode": "false-negative",
+      "category": "answer-surface",
+      "root_cause": "Closing heading cleanup must not rescan every suffix of a long whitespace code mask or change record ownership.",
+      "case": {
+        "url": "https://example.test/",
+        "task_kind": "body",
+        "acceptance_contract": {
+          "version": 1,
+          "schema": "named_link",
+          "minimum_records": 1,
+          "hosts": [
+            "example.test"
+          ],
+          "entry_path": "^/item$",
+          "stable_text_anchors": []
+        }
+      },
+      "artifact": "1. `payload <i>` 2. [Entry](/item)\n[Valid](/item)",
+      "ok": true,
+      "expected_task_pass": true
+    },
+    {
+      "id": "named-link-code-mask-invalid-prefix",
+      "failure_mode": "false-positive",
+      "category": "answer-surface",
+      "root_cause": "Closing heading cleanup must not rescan every suffix of a long whitespace code mask or change record ownership.",
+      "case": {
+        "url": "https://example.test/",
+        "task_kind": "body",
+        "acceptance_contract": {
+          "version": 1,
+          "schema": "named_link",
+          "minimum_records": 1,
+          "hosts": [
+            "example.test"
+          ],
+          "entry_path": "^/item$",
+          "stable_text_anchors": []
+        }
+      },
+      "artifact": "Read `payload <i>` 2. [Entry](/item)",
+      "ok": true,
+      "expected_task_pass": false
+    },
+    {
+      "id": "native-serialization-first-markdown-table",
+      "artifact": "Intro\n| Name | Count |\n| --- | --- |\n| Alpha | 7 |\n| Beta | 8 |\n\n<table><tr><td colspan=\"2\">No records</td></tr></table>",
+      "ok": true,
+      "expected_task_pass": true,
+      "case": {
+        "url": "https://example.test/",
+        "task_kind": "body",
+        "min_content_chars": 1,
+        "acceptance_contract": {
+          "version": 1,
+          "schema": "table_row",
+          "minimum_records": 2,
+          "record_identity_fields": [
+            "name"
+          ],
+          "table_columns": [
+            {
+              "name": "name",
+              "label": "Name",
+              "type": "text"
+            },
+            {
+              "name": "count",
+              "label": "Count",
+              "type": "integer"
+            }
+          ],
+          "table_scope": {
+            "root_selector": "table",
+            "root_index": 0,
+            "row_selector": "tr",
+            "cell_selector": "td",
+            "start_pattern": "(?=^\\s*\\|?\\s*Name(?:\\s|\\|))",
+            "end_pattern": "^\\s*#{1,6}\\s",
+            "plain_row_pattern": "(?P<name>[^\\t\\n]+)\\t(?P<count>\\d+)",
+            "markdown_table_limit": 1
+          },
+          "stable_text_anchors": []
+        }
+      },
+      "category": "structured-extraction",
+      "root_cause": "A declared first table retains document order across Markdown and HTML; later examples cannot replace it.",
+      "failure_mode": "false-negative"
+    },
+    {
+      "id": "native-serialization-first-html-table",
+      "artifact": "<table><tr><td>Alpha</td><td>7</td></tr><tr><td>Beta</td><td>8</td></tr></table>\n| Name | Count |\n| --- | --- |\n| Alpha | 7 |\n| Beta | 8 |\n",
+      "ok": true,
+      "expected_task_pass": true,
+      "case": {
+        "url": "https://example.test/",
+        "task_kind": "body",
+        "min_content_chars": 1,
+        "acceptance_contract": {
+          "version": 1,
+          "schema": "table_row",
+          "minimum_records": 2,
+          "record_identity_fields": [
+            "name"
+          ],
+          "table_columns": [
+            {
+              "name": "name",
+              "label": "Name",
+              "type": "text"
+            },
+            {
+              "name": "count",
+              "label": "Count",
+              "type": "integer"
+            }
+          ],
+          "table_scope": {
+            "root_selector": "table",
+            "root_index": 0,
+            "row_selector": "tr",
+            "cell_selector": "td",
+            "start_pattern": "(?=^\\s*\\|?\\s*Name(?:\\s|\\|))",
+            "end_pattern": "^\\s*#{1,6}\\s",
+            "plain_row_pattern": "(?P<name>[^\\t\\n]+)\\t(?P<count>\\d+)",
+            "markdown_table_limit": 1
+          },
+          "stable_text_anchors": []
+        }
+      },
+      "category": "structured-extraction",
+      "root_cause": "A declared first table retains document order across Markdown and HTML; later examples cannot replace it.",
+      "failure_mode": "false-negative"
+    },
+    {
+      "id": "native-serialization-wrong-first-markdown-table",
+      "artifact": "Intro\n| Other | Count |\n| --- | --- |\n| Alpha | 7 |\n| Beta | 8 |\n\n<table><tr><td>Alpha</td><td>7</td></tr><tr><td>Beta</td><td>8</td></tr></table>",
+      "ok": true,
+      "expected_task_pass": false,
+      "case": {
+        "url": "https://example.test/",
+        "task_kind": "body",
+        "min_content_chars": 1,
+        "acceptance_contract": {
+          "version": 1,
+          "schema": "table_row",
+          "minimum_records": 2,
+          "record_identity_fields": [
+            "name"
+          ],
+          "table_columns": [
+            {
+              "name": "name",
+              "label": "Name",
+              "type": "text"
+            },
+            {
+              "name": "count",
+              "label": "Count",
+              "type": "integer"
+            }
+          ],
+          "table_scope": {
+            "root_selector": "table",
+            "root_index": 0,
+            "row_selector": "tr",
+            "cell_selector": "td",
+            "start_pattern": "(?=^\\s*\\|?\\s*Name(?:\\s|\\|))",
+            "end_pattern": "^\\s*#{1,6}\\s",
+            "plain_row_pattern": "(?P<name>[^\\t\\n]+)\\t(?P<count>\\d+)",
+            "markdown_table_limit": 1
+          },
+          "stable_text_anchors": []
+        }
+      },
+      "category": "structured-extraction",
+      "root_cause": "A declared first table retains document order across Markdown and HTML; later examples cannot replace it.",
+      "failure_mode": "false-positive"
+    },
+    {
+      "id": "native-serialization-incomplete-first-markdown-table",
+      "artifact": "Intro\n| Name | Count |\n| --- | --- |\n| Alpha | 7 |\n| Beta | |\n\n<table><tr><td>Alpha</td><td>7</td></tr><tr><td>Beta</td><td>8</td></tr></table>",
+      "ok": true,
+      "expected_task_pass": false,
+      "case": {
+        "url": "https://example.test/",
+        "task_kind": "body",
+        "min_content_chars": 1,
+        "acceptance_contract": {
+          "version": 1,
+          "schema": "table_row",
+          "minimum_records": 2,
+          "record_identity_fields": [
+            "name"
+          ],
+          "table_columns": [
+            {
+              "name": "name",
+              "label": "Name",
+              "type": "text"
+            },
+            {
+              "name": "count",
+              "label": "Count",
+              "type": "integer"
+            }
+          ],
+          "table_scope": {
+            "root_selector": "table",
+            "root_index": 0,
+            "row_selector": "tr",
+            "cell_selector": "td",
+            "start_pattern": "(?=^\\s*\\|?\\s*Name(?:\\s|\\|))",
+            "end_pattern": "^\\s*#{1,6}\\s",
+            "plain_row_pattern": "(?P<name>[^\\t\\n]+)\\t(?P<count>\\d+)",
+            "markdown_table_limit": 1
+          },
+          "stable_text_anchors": []
+        }
+      },
+      "category": "structured-extraction",
+      "root_cause": "A declared first table retains document order across Markdown and HTML; later examples cannot replace it.",
+      "failure_mode": "false-positive"
+    },
+    {
+      "id": "native-serialization-wrong-first-html-table",
+      "artifact": "Intro\n<table><tr><td colspan=\"2\">No records</td></tr></table>\n| Name | Count |\n| --- | --- |\n| Alpha | 7 |\n| Beta | 8 |\n",
+      "ok": true,
+      "expected_task_pass": false,
+      "case": {
+        "url": "https://example.test/",
+        "task_kind": "body",
+        "min_content_chars": 1,
+        "acceptance_contract": {
+          "version": 1,
+          "schema": "table_row",
+          "minimum_records": 2,
+          "record_identity_fields": [
+            "name"
+          ],
+          "table_columns": [
+            {
+              "name": "name",
+              "label": "Name",
+              "type": "text"
+            },
+            {
+              "name": "count",
+              "label": "Count",
+              "type": "integer"
+            }
+          ],
+          "table_scope": {
+            "root_selector": "table",
+            "root_index": 0,
+            "row_selector": "tr",
+            "cell_selector": "td",
+            "start_pattern": "(?=^\\s*\\|?\\s*Name(?:\\s|\\|))",
+            "end_pattern": "^\\s*#{1,6}\\s",
+            "plain_row_pattern": "(?P<name>[^\\t\\n]+)\\t(?P<count>\\d+)",
+            "markdown_table_limit": 1
+          },
+          "stable_text_anchors": []
+        }
+      },
+      "category": "structured-extraction",
+      "root_cause": "A declared first table retains document order across Markdown and HTML; later examples cannot replace it.",
+      "failure_mode": "false-positive"
+    },
+    {
+      "id": "native-serialization-fenced-example-before-table",
+      "artifact": "Example:\n```markdown\n| Name | Count |\n| --- | --- |\n| Alpha | 7 |\n| Beta | 8 |\n```\n<table><tr><td>Alpha</td><td>7</td></tr><tr><td>Beta</td><td>8</td></tr></table>",
+      "ok": true,
+      "expected_task_pass": true,
+      "case": {
+        "url": "https://example.test/",
+        "task_kind": "body",
+        "min_content_chars": 1,
+        "acceptance_contract": {
+          "version": 1,
+          "schema": "table_row",
+          "minimum_records": 2,
+          "record_identity_fields": [
+            "name"
+          ],
+          "table_columns": [
+            {
+              "name": "name",
+              "label": "Name",
+              "type": "text"
+            },
+            {
+              "name": "count",
+              "label": "Count",
+              "type": "integer"
+            }
+          ],
+          "table_scope": {
+            "root_selector": "table",
+            "root_index": 0,
+            "row_selector": "tr",
+            "cell_selector": "td",
+            "start_pattern": "(?=^\\s*\\|?\\s*Name(?:\\s|\\|))",
+            "end_pattern": "^\\s*#{1,6}\\s",
+            "plain_row_pattern": "(?P<name>[^\\t\\n]+)\\t(?P<count>\\d+)",
+            "markdown_table_limit": 1
+          },
+          "stable_text_anchors": []
+        }
+      },
+      "category": "structured-extraction",
+      "root_cause": "A declared first table retains document order across Markdown and HTML; later examples cannot replace it.",
+      "failure_mode": "false-negative"
+    },
+    {
+      "id": "native-serialization-fenced-example-before-wrong-table",
+      "artifact": "Example:\n```markdown\n| Name | Count |\n| --- | --- |\n| Alpha | 7 |\n| Beta | 8 |\n```\n<table><tr><td colspan=\"2\">No records</td></tr></table>",
+      "ok": true,
+      "expected_task_pass": false,
+      "case": {
+        "url": "https://example.test/",
+        "task_kind": "body",
+        "min_content_chars": 1,
+        "acceptance_contract": {
+          "version": 1,
+          "schema": "table_row",
+          "minimum_records": 2,
+          "record_identity_fields": [
+            "name"
+          ],
+          "table_columns": [
+            {
+              "name": "name",
+              "label": "Name",
+              "type": "text"
+            },
+            {
+              "name": "count",
+              "label": "Count",
+              "type": "integer"
+            }
+          ],
+          "table_scope": {
+            "root_selector": "table",
+            "root_index": 0,
+            "row_selector": "tr",
+            "cell_selector": "td",
+            "start_pattern": "(?=^\\s*\\|?\\s*Name(?:\\s|\\|))",
+            "end_pattern": "^\\s*#{1,6}\\s",
+            "plain_row_pattern": "(?P<name>[^\\t\\n]+)\\t(?P<count>\\d+)",
+            "markdown_table_limit": 1
+          },
+          "stable_text_anchors": []
+        }
+      },
+      "category": "structured-extraction",
+      "root_cause": "A declared first table retains document order across Markdown and HTML; later examples cannot replace it.",
+      "failure_mode": "false-positive"
+    },
+    {
+      "id": "native-serialization-heading-span-copy",
+      "artifact": "## <span id=\"setup\"></span> Copy link to this section Setup\n\nInstall the package.",
+      "ok": true,
+      "expected_task_pass": true,
+      "case": {
+        "url": "https://example.test/",
+        "task_kind": "body",
+        "min_content_chars": 1,
+        "document_structure": {
+          "version": 1,
+          "headings": [
+            {
+              "text": "Setup",
+              "level": 2
+            }
+          ],
+          "minimum_heading_coverage": 1.0,
+          "minimum_body_chars": 5
+        }
+      },
+      "category": "format-normalization",
+      "root_cause": "Separately marked local permalink controls do not change a section title; real heading words and body requirements remain mandatory.",
+      "failure_mode": "false-negative"
+    },
+    {
+      "id": "native-serialization-heading-local-link",
+      "artifact": "## [Setup](#setup) Copy Anchor Link\n\nInstall the package.",
+      "ok": true,
+      "expected_task_pass": true,
+      "case": {
+        "url": "https://example.test/",
+        "task_kind": "body",
+        "min_content_chars": 1,
+        "document_structure": {
+          "version": 1,
+          "headings": [
+            {
+              "text": "Setup",
+              "level": 2
+            }
+          ],
+          "minimum_heading_coverage": 1.0,
+          "minimum_body_chars": 5
+        }
+      },
+      "category": "format-normalization",
+      "root_cause": "Separately marked local permalink controls do not change a section title; real heading words and body requirements remain mandatory.",
+      "failure_mode": "false-negative"
+    },
+    {
+      "id": "native-serialization-heading-copy-link",
+      "artifact": "## <span id=\"setup\"></span>Setup [Copy anchor to Setup](#setup)\n\nInstall the package.",
+      "ok": true,
+      "expected_task_pass": true,
+      "case": {
+        "url": "https://example.test/",
+        "task_kind": "body",
+        "min_content_chars": 1,
+        "document_structure": {
+          "version": 1,
+          "headings": [
+            {
+              "text": "Setup",
+              "level": 2
+            }
+          ],
+          "minimum_heading_coverage": 1.0,
+          "minimum_body_chars": 5
+        }
+      },
+      "category": "format-normalization",
+      "root_cause": "Separately marked local permalink controls do not change a section title; real heading words and body requirements remain mandatory.",
+      "failure_mode": "false-negative"
+    },
+    {
+      "id": "native-serialization-heading-wrong-words",
+      "artifact": "## <span id=\"setup\"></span>Setup Troubleshooting [Copy anchor to Setup](#setup)\n\nInstall the package.",
+      "ok": true,
+      "expected_task_pass": false,
+      "case": {
+        "url": "https://example.test/",
+        "task_kind": "body",
+        "min_content_chars": 1,
+        "document_structure": {
+          "version": 1,
+          "headings": [
+            {
+              "text": "Setup",
+              "level": 2
+            }
+          ],
+          "minimum_heading_coverage": 1.0,
+          "minimum_body_chars": 5
+        }
+      },
+      "category": "format-normalization",
+      "root_cause": "Separately marked local permalink controls do not change a section title; real heading words and body requirements remain mandatory.",
+      "failure_mode": "false-positive"
+    },
+    {
+      "id": "native-serialization-heading-missing-body",
+      "artifact": "## <span id=\"setup\"></span>Setup [Copy anchor to Setup](#setup)\n\n",
+      "ok": true,
+      "expected_task_pass": false,
+      "case": {
+        "url": "https://example.test/",
+        "task_kind": "body",
+        "min_content_chars": 1,
+        "document_structure": {
+          "version": 1,
+          "headings": [
+            {
+              "text": "Setup",
+              "level": 2
+            }
+          ],
+          "minimum_heading_coverage": 1.0,
+          "minimum_body_chars": 5
+        }
+      },
+      "category": "format-normalization",
+      "root_cause": "Separately marked local permalink controls do not change a section title; real heading words and body requirements remain mandatory.",
+      "failure_mode": "false-positive"
+    },
+    {
+      "id": "native-serialization-heading-literal-span",
+      "artifact": "## `<span id=\"setup\"></span>` Setup\n\nInstall the package.",
+      "ok": true,
+      "expected_task_pass": false,
+      "case": {
+        "url": "https://example.test/",
+        "task_kind": "body",
+        "min_content_chars": 1,
+        "document_structure": {
+          "version": 1,
+          "headings": [
+            {
+              "text": "Setup",
+              "level": 2
+            }
+          ],
+          "minimum_heading_coverage": 1.0,
+          "minimum_body_chars": 5
+        }
+      },
+      "category": "format-normalization",
+      "root_cause": "Separately marked local permalink controls do not change a section title; real heading words and body requirements remain mandatory.",
+      "failure_mode": "false-positive"
+    },
+    {
+      "id": "native-serialization-table-scope-permalink",
+      "artifact": "## <span id=\"records\"></span>Records [Copy anchor to Records](#records)\n\n| Name | Count |\n| --- | --- |\n| Alpha | 7 |\n| Beta | 8 |\n",
+      "ok": true,
+      "expected_task_pass": true,
+      "case": {
+        "url": "https://example.test/",
+        "task_kind": "body",
+        "min_content_chars": 1,
+        "acceptance_contract": {
+          "version": 1,
+          "schema": "table_row",
+          "minimum_records": 2,
+          "record_identity_fields": [
+            "name"
+          ],
+          "table_columns": [
+            {
+              "name": "name",
+              "label": "Name",
+              "type": "text"
+            },
+            {
+              "name": "count",
+              "label": "Count",
+              "type": "integer"
+            }
+          ],
+          "table_scope": {
+            "root_selector": "table",
+            "root_index": 0,
+            "row_selector": "tr",
+            "cell_selector": "td",
+            "start_pattern": "(?m)^\\s*#{0,6}\\s*Records\\s*$",
+            "end_pattern": "^\\s*#{1,6}\\s",
+            "plain_row_pattern": "(?P<name>[^\\t\\n]+)\\t(?P<count>\\d+)",
+            "markdown_table_limit": 1
+          },
+          "stable_text_anchors": []
+        }
+      },
+      "category": "format-normalization",
+      "root_cause": "A native heading permalink is layout when locating a declared table section; another section cannot satisfy the boundary.",
+      "failure_mode": "false-negative"
+    },
+    {
+      "id": "native-serialization-table-scope-wrong-title",
+      "artifact": "## <span id=\"records\"></span>Other [Copy anchor to Records](#records)\n\n| Name | Count |\n| --- | --- |\n| Alpha | 7 |\n| Beta | 8 |\n",
+      "ok": true,
+      "expected_task_pass": false,
+      "case": {
+        "url": "https://example.test/",
+        "task_kind": "body",
+        "min_content_chars": 1,
+        "acceptance_contract": {
+          "version": 1,
+          "schema": "table_row",
+          "minimum_records": 2,
+          "record_identity_fields": [
+            "name"
+          ],
+          "table_columns": [
+            {
+              "name": "name",
+              "label": "Name",
+              "type": "text"
+            },
+            {
+              "name": "count",
+              "label": "Count",
+              "type": "integer"
+            }
+          ],
+          "table_scope": {
+            "root_selector": "table",
+            "root_index": 0,
+            "row_selector": "tr",
+            "cell_selector": "td",
+            "start_pattern": "(?m)^\\s*#{0,6}\\s*Records\\s*$",
+            "end_pattern": "^\\s*#{1,6}\\s",
+            "plain_row_pattern": "(?P<name>[^\\t\\n]+)\\t(?P<count>\\d+)",
+            "markdown_table_limit": 1
+          },
+          "stable_text_anchors": []
+        }
+      },
+      "category": "format-normalization",
+      "root_cause": "A native heading permalink is layout when locating a declared table section; another section cannot satisfy the boundary.",
+      "failure_mode": "false-positive"
+    },
+    {
+      "id": "native-serialization-body-inline-span",
+      "artifact": "A guide introduces the sample.\n\n> ```text\n> alpha beta gamma delta epsilon zeta eta theta\n> ```\n\nThe closing paragraph explains the complete final result in clear words.\n\n<span id=\"comment\"></span>",
+      "ok": true,
+      "expected_task_pass": true,
+      "case": {
+        "url": "https://example.test/",
+        "task_kind": "body",
+        "min_content_chars": 1,
+        "body_requirements": {
+          "version": 3,
+          "unit": "region_compact_hexagram_recall",
+          "minimum_coverage": 0.8,
+          "minimum_floor": 0.6,
+          "minimum_region_passes": 1,
+          "segmentation_method": "paragraphs",
+          "regions": [
+            {
+              "id": "body-region-1",
+              "text": "a guide introduces the sample text alpha beta gamma delta epsilon zeta eta theta the closing paragraph explains the complete final result in clear words",
+              "source_text": "A guide introduces the sample.\n\n> ```text\n> alpha beta gamma delta epsilon zeta eta theta\n> ```\n\nThe closing paragraph explains the complete final result in clear words.",
+              "segmentation_method": "paragraphs"
+            }
+          ]
+        }
+      },
+      "category": "format-normalization",
+      "root_cause": "An unrelated HTML span must preserve surrounding Markdown and quoted-code line boundaries during body projection.",
+      "failure_mode": "false-negative"
+    },
+    {
+      "id": "native-serialization-body-missing-ending",
+      "artifact": "A guide introduces the sample.\n\n> ```text\n> alpha beta gamma delta epsilon zeta eta theta\n> ```\n\n\n<span id=\"comment\"></span>",
+      "ok": true,
+      "expected_task_pass": false,
+      "case": {
+        "url": "https://example.test/",
+        "task_kind": "body",
+        "min_content_chars": 1,
+        "body_requirements": {
+          "version": 3,
+          "unit": "region_compact_hexagram_recall",
+          "minimum_coverage": 0.8,
+          "minimum_floor": 0.6,
+          "minimum_region_passes": 1,
+          "segmentation_method": "paragraphs",
+          "regions": [
+            {
+              "id": "body-region-1",
+              "text": "a guide introduces the sample text alpha beta gamma delta epsilon zeta eta theta the closing paragraph explains the complete final result in clear words",
+              "source_text": "A guide introduces the sample.\n\n> ```text\n> alpha beta gamma delta epsilon zeta eta theta\n> ```\n\nThe closing paragraph explains the complete final result in clear words.",
+              "segmentation_method": "paragraphs"
+            }
+          ]
+        }
+      },
+      "category": "format-normalization",
+      "root_cause": "An unrelated HTML span must preserve surrounding Markdown and quoted-code line boundaries during body projection.",
+      "failure_mode": "false-positive"
+    },
+    {
+      "id": "native-serialization-card-toolbar-preface",
+      "artifact": "Search:\n\nSort by:\nAlphabetical\nNewest\n\n- [![Image](/alpha.png)](/alpha)\n\n  [Alpha](/alpha)\n\n  A complete example description.\n",
+      "ok": true,
+      "expected_task_pass": true,
+      "case": {
+        "url": "https://example.test/",
+        "task_kind": "body",
+        "min_content_chars": 1,
+        "acceptance_contract": {
+          "version": 1,
+          "schema": "name_description",
+          "minimum_records": 1,
+          "stable_text_anchors": [],
+          "source_membership": {
+            "kind": "fixed",
+            "fields": [
+              "description",
+              "name"
+            ],
+            "record_hashes": [
+              "cd3771e7590ec74823d88308ebb5ed34fcc1fbec65f7d764d9ce0cbffbad4fb3"
+            ]
+          }
+        }
+      },
+      "category": "structured-extraction",
+      "root_cause": "Explicit image/title cards do not promote an unowned preceding form into a source record; explicit unexpected cards still fail source membership.",
+      "failure_mode": "false-negative"
+    },
+    {
+      "id": "native-serialization-card-missing-description",
+      "artifact": "Search:\n\nSort by:\nAlphabetical\nNewest\n\n- [![Image](/alpha.png)](/alpha)\n\n  [Alpha](/alpha)\n\n  \n",
+      "ok": true,
+      "expected_task_pass": false,
+      "case": {
+        "url": "https://example.test/",
+        "task_kind": "body",
+        "min_content_chars": 1,
+        "acceptance_contract": {
+          "version": 1,
+          "schema": "name_description",
+          "minimum_records": 1,
+          "stable_text_anchors": [],
+          "source_membership": {
+            "kind": "fixed",
+            "fields": [
+              "description",
+              "name"
+            ],
+            "record_hashes": [
+              "cd3771e7590ec74823d88308ebb5ed34fcc1fbec65f7d764d9ce0cbffbad4fb3"
+            ]
+          }
+        }
+      },
+      "category": "structured-extraction",
+      "root_cause": "Explicit image/title cards do not promote an unowned preceding form into a source record; explicit unexpected cards still fail source membership.",
+      "failure_mode": "false-positive"
+    },
+    {
+      "id": "native-serialization-card-unexpected-plain-prefix-record",
+      "artifact": "Intruder\nAn unexpected record.\n\n- [![Image](/alpha.png)](/alpha)\n\n  [Alpha](/alpha)\n\n  A complete example description.\n",
+      "ok": true,
+      "expected_task_pass": false,
+      "case": {
+        "url": "https://example.test/",
+        "task_kind": "body",
+        "min_content_chars": 1,
+        "acceptance_contract": {
+          "version": 1,
+          "schema": "name_description",
+          "minimum_records": 1,
+          "stable_text_anchors": [],
+          "source_membership": {
+            "kind": "fixed",
+            "fields": [
+              "description",
+              "name"
+            ],
+            "record_hashes": [
+              "cd3771e7590ec74823d88308ebb5ed34fcc1fbec65f7d764d9ce0cbffbad4fb3"
+            ]
+          }
+        }
+      },
+      "category": "structured-extraction",
+      "root_cause": "Explicit image/title cards do not promote an unowned preceding form into a source record; explicit unexpected cards still fail source membership.",
+      "failure_mode": "false-positive"
+    },
+    {
+      "id": "native-serialization-card-unexpected-prefix-record",
+      "artifact": "## Intruder\n\nAn unexpected record.\n\n- [![Image](/alpha.png)](/alpha)\n\n  [Alpha](/alpha)\n\n  A complete example description.\n",
+      "ok": true,
+      "expected_task_pass": false,
+      "case": {
+        "url": "https://example.test/",
+        "task_kind": "body",
+        "min_content_chars": 1,
+        "acceptance_contract": {
+          "version": 1,
+          "schema": "name_description",
+          "minimum_records": 1,
+          "stable_text_anchors": [],
+          "source_membership": {
+            "kind": "fixed",
+            "fields": [
+              "description",
+              "name"
+            ],
+            "record_hashes": [
+              "cd3771e7590ec74823d88308ebb5ed34fcc1fbec65f7d764d9ce0cbffbad4fb3"
+            ]
+          }
+        }
+      },
+      "category": "structured-extraction",
+      "root_cause": "Explicit image/title cards do not promote an unowned preceding form into a source record; explicit unexpected cards still fail source membership.",
+      "failure_mode": "false-positive"
+    },
+    {
+      "id": "native-serialization-operation-self-echo",
+      "artifact": "GET\n/entry\nRead an entry\nauthorization button unlocked get /entry",
+      "ok": true,
+      "expected_task_pass": true,
+      "case": {
+        "url": "https://example.test/",
+        "task_kind": "body",
+        "min_content_chars": 1,
+        "acceptance_contract": {
+          "version": 1,
+          "schema": "api_operation",
+          "minimum_records": 1,
+          "stable_text_anchors": [],
+          "source_membership": {
+            "kind": "fixed",
+            "fields": [
+              "method",
+              "path",
+              "summary"
+            ],
+            "record_hashes": [
+              "626d81480882cb23ab45adc31866d82c86b74a8049bb04ce1b43835f5bf38d83"
+            ]
+          }
+        }
+      },
+      "category": "structured-extraction",
+      "root_cause": "Only a trailing exact operation self-echo after a real summary is a UI control; a different path or absent summary is not equivalent.",
+      "failure_mode": "false-negative"
+    },
+    {
+      "id": "native-serialization-operation-other-path",
+      "artifact": "GET\n/entry\nRead an entry\nauthorization button unlocked get /other",
+      "ok": true,
+      "expected_task_pass": false,
+      "case": {
+        "url": "https://example.test/",
+        "task_kind": "body",
+        "min_content_chars": 1,
+        "acceptance_contract": {
+          "version": 1,
+          "schema": "api_operation",
+          "minimum_records": 1,
+          "stable_text_anchors": [],
+          "source_membership": {
+            "kind": "fixed",
+            "fields": [
+              "method",
+              "path",
+              "summary"
+            ],
+            "record_hashes": [
+              "626d81480882cb23ab45adc31866d82c86b74a8049bb04ce1b43835f5bf38d83"
+            ]
+          }
+        }
+      },
+      "category": "structured-extraction",
+      "root_cause": "Only a trailing exact operation self-echo after a real summary is a UI control; a different path or absent summary is not equivalent.",
+      "failure_mode": "false-positive"
+    },
+    {
+      "id": "native-serialization-operation-no-summary",
+      "artifact": "GET\n/entry\nauthorization button unlocked get /entry",
+      "ok": true,
+      "expected_task_pass": false,
+      "case": {
+        "url": "https://example.test/",
+        "task_kind": "body",
+        "min_content_chars": 1,
+        "acceptance_contract": {
+          "version": 1,
+          "schema": "api_operation",
+          "minimum_records": 1,
+          "stable_text_anchors": [],
+          "source_membership": {
+            "kind": "fixed",
+            "fields": [
+              "method",
+              "path",
+              "summary"
+            ],
+            "record_hashes": [
+              "626d81480882cb23ab45adc31866d82c86b74a8049bb04ce1b43835f5bf38d83"
+            ]
+          }
+        }
+      },
+      "category": "structured-extraction",
+      "root_cause": "Only a trailing exact operation self-echo after a real summary is a UI control; a different path or absent summary is not equivalent.",
+      "failure_mode": "false-positive"
+    },
+    {
+      "id": "native-serialization-mixed-directory-lines",
+      "artifact": "# Guide\n\n<table><tr><td><a href=\"/entry/a\">Next</a></td></tr></table>\n\nRead the documentation before selecting an entry.\n\n[Alpha](/entry/a)\n[Beta](/entry/b)",
+      "ok": true,
+      "expected_task_pass": true,
+      "case": {
+        "url": "https://example.test/",
+        "task_kind": "body",
+        "min_content_chars": 1,
+        "composite_acceptance": {
+          "version": 1,
+          "groups": [
+            {
+              "id": "entries",
+              "kind": "named_link",
+              "minimum_records": 2,
+              "hosts": [
+                "example.test"
+              ],
+              "entry_path": "/entry/[ab]"
+            }
+          ]
+        }
+      },
+      "category": "format-normalization",
+      "root_cause": "Projecting incidental HTML must retain independent Markdown list line boundaries and must not admit ordinary prose links as records.",
+      "failure_mode": "false-negative"
+    },
+    {
+      "id": "native-serialization-mixed-directory-prose",
+      "artifact": "# Guide\n\n<table><tr><td><a href=\"/entry/a\">Next</a></td></tr></table>\n\nRead the documentation before selecting an entry.\n\nRead [Beta](/entry/b) for more information.",
+      "ok": true,
+      "expected_task_pass": false,
+      "case": {
+        "url": "https://example.test/",
+        "task_kind": "body",
+        "min_content_chars": 1,
+        "composite_acceptance": {
+          "version": 1,
+          "groups": [
+            {
+              "id": "entries",
+              "kind": "named_link",
+              "minimum_records": 2,
+              "hosts": [
+                "example.test"
+              ],
+              "entry_path": "/entry/[ab]"
+            }
+          ]
+        }
+      },
+      "category": "format-normalization",
+      "root_cause": "Projecting incidental HTML must retain independent Markdown list line boundaries and must not admit ordinary prose links as records.",
+      "failure_mode": "false-positive"
+    },
+    {
+      "id": "native-serialization-escape-run-sibling",
+      "artifact": "<span></span>\npayload \\\\x\n[Valid](/item)",
+      "ok": true,
+      "expected_task_pass": true,
+      "case": {
+        "url": "https://example.test/",
+        "task_kind": "body",
+        "min_content_chars": 1,
+        "acceptance_contract": {
+          "version": 1,
+          "schema": "named_link",
+          "minimum_records": 1,
+          "hosts": [
+            "example.test"
+          ],
+          "entry_path": "^/item$",
+          "stable_text_anchors": []
+        }
+      },
+      "category": "answer-surface",
+      "root_cause": "HTML escape scanning must visit each backslash run once without promoting prose links into records.",
+      "failure_mode": "false-negative"
+    },
+    {
+      "id": "native-serialization-escape-run-prose",
+      "artifact": "<span></span>\nRead payload \\\\x [Entry](/item)",
+      "ok": true,
+      "expected_task_pass": false,
+      "case": {
+        "url": "https://example.test/",
+        "task_kind": "body",
+        "min_content_chars": 1,
+        "acceptance_contract": {
+          "version": 1,
+          "schema": "named_link",
+          "minimum_records": 1,
+          "hosts": [
+            "example.test"
+          ],
+          "entry_path": "^/item$",
+          "stable_text_anchors": []
+        }
+      },
+      "category": "answer-surface",
+      "root_cause": "HTML escape scanning must visit each backslash run once without promoting prose links into records.",
+      "failure_mode": "false-positive"
+    },
+    {
+      "id": "native-serialization-django-stable-alias",
+      "artifact": "[First tutorial](https://docs.djangoproject.com/en/stable/intro/tutorial01/)\n[Second tutorial](https://docs.djangoproject.com/en/stable/intro/tutorial02/)",
+      "ok": true,
+      "expected_task_pass": true,
+      "case": {
+        "url": "https://example.test/",
+        "task_kind": "body",
+        "min_content_chars": 1,
+        "composite_acceptance": {
+          "version": 1,
+          "groups": [
+            {
+              "id": "intro",
+              "kind": "named_link",
+              "minimum_records": 2,
+              "hosts": [
+                "docs.djangoproject.com"
+              ],
+              "entry_path": "/en/(?:stable|6\\.1)/intro/(?:tutorial01|tutorial02)"
+            }
+          ]
+        }
+      },
+      "category": "reference-evidence",
+      "root_cause": "Independent reference HTTP metadata and canonical URL bind stable to Django 6.1; other versions, hosts and incomplete directories remain invalid.",
+      "failure_mode": "false-negative"
+    },
+    {
+      "id": "native-serialization-django-captured-release",
+      "artifact": "[First tutorial](https://docs.djangoproject.com/en/6.1/intro/tutorial01/)\n[Second tutorial](https://docs.djangoproject.com/en/6.1/intro/tutorial02/)",
+      "ok": true,
+      "expected_task_pass": true,
+      "case": {
+        "url": "https://example.test/",
+        "task_kind": "body",
+        "min_content_chars": 1,
+        "composite_acceptance": {
+          "version": 1,
+          "groups": [
+            {
+              "id": "intro",
+              "kind": "named_link",
+              "minimum_records": 2,
+              "hosts": [
+                "docs.djangoproject.com"
+              ],
+              "entry_path": "/en/(?:stable|6\\.1)/intro/(?:tutorial01|tutorial02)"
+            }
+          ]
+        }
+      },
+      "category": "reference-evidence",
+      "root_cause": "Independent reference HTTP metadata and canonical URL bind stable to Django 6.1; other versions, hosts and incomplete directories remain invalid.",
+      "failure_mode": "false-negative"
+    },
+    {
+      "id": "native-serialization-django-other-release",
+      "artifact": "[First tutorial](https://docs.djangoproject.com/en/6.0/intro/tutorial01/)\n[Second tutorial](https://docs.djangoproject.com/en/6.0/intro/tutorial02/)",
+      "ok": true,
+      "expected_task_pass": false,
+      "case": {
+        "url": "https://example.test/",
+        "task_kind": "body",
+        "min_content_chars": 1,
+        "composite_acceptance": {
+          "version": 1,
+          "groups": [
+            {
+              "id": "intro",
+              "kind": "named_link",
+              "minimum_records": 2,
+              "hosts": [
+                "docs.djangoproject.com"
+              ],
+              "entry_path": "/en/(?:stable|6\\.1)/intro/(?:tutorial01|tutorial02)"
+            }
+          ]
+        }
+      },
+      "category": "reference-evidence",
+      "root_cause": "Independent reference HTTP metadata and canonical URL bind stable to Django 6.1; other versions, hosts and incomplete directories remain invalid.",
+      "failure_mode": "false-positive"
+    },
+    {
+      "id": "native-serialization-django-wrong-host",
+      "artifact": "[First tutorial](https://unrelated.test/en/6.1/intro/tutorial01/)\n[Second tutorial](https://unrelated.test/en/6.1/intro/tutorial02/)",
+      "ok": true,
+      "expected_task_pass": false,
+      "case": {
+        "url": "https://example.test/",
+        "task_kind": "body",
+        "min_content_chars": 1,
+        "composite_acceptance": {
+          "version": 1,
+          "groups": [
+            {
+              "id": "intro",
+              "kind": "named_link",
+              "minimum_records": 2,
+              "hosts": [
+                "docs.djangoproject.com"
+              ],
+              "entry_path": "/en/(?:stable|6\\.1)/intro/(?:tutorial01|tutorial02)"
+            }
+          ]
+        }
+      },
+      "category": "reference-evidence",
+      "root_cause": "Independent reference HTTP metadata and canonical URL bind stable to Django 6.1; other versions, hosts and incomplete directories remain invalid.",
+      "failure_mode": "false-positive"
+    },
+    {
+      "id": "native-serialization-django-missing-entry",
+      "artifact": "[First tutorial](https://docs.djangoproject.com/en/6.1/intro/tutorial01/)",
+      "ok": true,
+      "expected_task_pass": false,
+      "case": {
+        "url": "https://example.test/",
+        "task_kind": "body",
+        "min_content_chars": 1,
+        "composite_acceptance": {
+          "version": 1,
+          "groups": [
+            {
+              "id": "intro",
+              "kind": "named_link",
+              "minimum_records": 2,
+              "hosts": [
+                "docs.djangoproject.com"
+              ],
+              "entry_path": "/en/(?:stable|6\\.1)/intro/(?:tutorial01|tutorial02)"
+            }
+          ]
+        }
+      },
+      "category": "reference-evidence",
+      "root_cause": "Independent reference HTTP metadata and canonical URL bind stable to Django 6.1; other versions, hosts and incomplete directories remain invalid.",
+      "failure_mode": "false-positive"
+    },
+    {
+      "id": "native-serialization-prose-heading-markdown",
+      "artifact": "Alice Example *Science Review*\n\n## **A New Finding**\n\nIndependent example prose.",
+      "ok": true,
+      "expected_task_pass": true,
+      "case": {
+        "url": "https://example.test/",
+        "task_kind": "body",
+        "min_content_chars": 1,
+        "acceptance_contract": {
+          "version": 1,
+          "schema": "body_text",
+          "minimum_records": 0,
+          "stable_text_role": "required",
+          "stable_text_anchors": [
+            {
+              "id": "credit-heading",
+              "alternatives": [
+                "Alice Example Science Review A New Finding"
+              ]
+            }
+          ]
+        }
+      },
+      "category": "format-normalization",
+      "root_cause": "Inline HTML must not prevent Markdown heading normalization; literal heading markers and hidden words cannot supply an equivalent prose anchor.",
+      "failure_mode": "false-negative"
+    },
+    {
+      "id": "native-serialization-prose-heading-empty-span",
+      "artifact": "Alice Example *Science Review*\n\n## **A New Finding**\n\nIndependent example prose.\n<span id=\"end\"></span>",
+      "ok": true,
+      "expected_task_pass": true,
+      "case": {
+        "url": "https://example.test/",
+        "task_kind": "body",
+        "min_content_chars": 1,
+        "acceptance_contract": {
+          "version": 1,
+          "schema": "body_text",
+          "minimum_records": 0,
+          "stable_text_role": "required",
+          "stable_text_anchors": [
+            {
+              "id": "credit-heading",
+              "alternatives": [
+                "Alice Example Science Review A New Finding"
+              ]
+            }
+          ]
+        }
+      },
+      "category": "format-normalization",
+      "root_cause": "Inline HTML must not prevent Markdown heading normalization; literal heading markers and hidden words cannot supply an equivalent prose anchor.",
+      "failure_mode": "false-negative"
+    },
+    {
+      "id": "native-serialization-prose-heading-visible-span",
+      "artifact": "Alice Example *Science Review*\n\n## **A New Finding**\n\nIndependent example prose.\n<span>End</span>",
+      "ok": true,
+      "expected_task_pass": true,
+      "case": {
+        "url": "https://example.test/",
+        "task_kind": "body",
+        "min_content_chars": 1,
+        "acceptance_contract": {
+          "version": 1,
+          "schema": "body_text",
+          "minimum_records": 0,
+          "stable_text_role": "required",
+          "stable_text_anchors": [
+            {
+              "id": "credit-heading",
+              "alternatives": [
+                "Alice Example Science Review A New Finding"
+              ]
+            }
+          ]
+        }
+      },
+      "category": "format-normalization",
+      "root_cause": "Inline HTML must not prevent Markdown heading normalization; literal heading markers and hidden words cannot supply an equivalent prose anchor.",
+      "failure_mode": "false-negative"
+    },
+    {
+      "id": "native-serialization-prose-heading-missing-words",
+      "artifact": "Alice Example *Science Review*\n\n## **A Different Result**\n\nIndependent example prose.\n<span id=\"end\"></span>",
+      "ok": true,
+      "expected_task_pass": false,
+      "case": {
+        "url": "https://example.test/",
+        "task_kind": "body",
+        "min_content_chars": 1,
+        "acceptance_contract": {
+          "version": 1,
+          "schema": "body_text",
+          "minimum_records": 0,
+          "stable_text_role": "required",
+          "stable_text_anchors": [
+            {
+              "id": "credit-heading",
+              "alternatives": [
+                "Alice Example Science Review A New Finding"
+              ]
+            }
+          ]
+        }
+      },
+      "category": "format-normalization",
+      "root_cause": "Inline HTML must not prevent Markdown heading normalization; literal heading markers and hidden words cannot supply an equivalent prose anchor.",
+      "failure_mode": "false-positive"
+    },
+    {
+      "id": "native-serialization-prose-heading-hidden-words",
+      "artifact": "Alice Example *Science Review*\n\n## <span hidden>A New Finding</span>",
+      "ok": true,
+      "expected_task_pass": false,
+      "case": {
+        "url": "https://example.test/",
+        "task_kind": "body",
+        "min_content_chars": 1,
+        "acceptance_contract": {
+          "version": 1,
+          "schema": "body_text",
+          "minimum_records": 0,
+          "stable_text_role": "required",
+          "stable_text_anchors": [
+            {
+              "id": "credit-heading",
+              "alternatives": [
+                "Alice Example Science Review A New Finding"
+              ]
+            }
+          ]
+        }
+      },
+      "category": "format-normalization",
+      "root_cause": "Inline HTML must not prevent Markdown heading normalization; literal heading markers and hidden words cannot supply an equivalent prose anchor.",
+      "failure_mode": "false-positive"
+    },
+    {
+      "id": "native-serialization-prose-heading-fenced-literal",
+      "artifact": "Alice Example *Science Review*\n\n```text\n## A New Finding\n```\n<span id=\"end\"></span>",
+      "ok": true,
+      "expected_task_pass": false,
+      "case": {
+        "url": "https://example.test/",
+        "task_kind": "body",
+        "min_content_chars": 1,
+        "acceptance_contract": {
+          "version": 1,
+          "schema": "body_text",
+          "minimum_records": 0,
+          "stable_text_role": "required",
+          "stable_text_anchors": [
+            {
+              "id": "credit-heading",
+              "alternatives": [
+                "Alice Example Science Review A New Finding"
+              ]
+            }
+          ]
+        }
+      },
+      "category": "format-normalization",
+      "root_cause": "Inline HTML must not prevent Markdown heading normalization; literal heading markers and hidden words cannot supply an equivalent prose anchor.",
+      "failure_mode": "false-positive"
+    },
+    {
+      "id": "native-serialization-prose-heading-escaped-literal",
+      "artifact": "Alice Example *Science Review*\n\n\\#\\# A New Finding\n<span id=\"end\"></span>",
+      "ok": true,
+      "expected_task_pass": false,
+      "case": {
+        "url": "https://example.test/",
+        "task_kind": "body",
+        "min_content_chars": 1,
+        "acceptance_contract": {
+          "version": 1,
+          "schema": "body_text",
+          "minimum_records": 0,
+          "stable_text_role": "required",
+          "stable_text_anchors": [
+            {
+              "id": "credit-heading",
+              "alternatives": [
+                "Alice Example Science Review A New Finding"
+              ]
+            }
+          ]
+        }
+      },
+      "category": "format-normalization",
+      "root_cause": "Inline HTML must not prevent Markdown heading normalization; literal heading markers and hidden words cannot supply an equivalent prose anchor.",
+      "failure_mode": "false-positive"
+    },
+    {
+      "id": "native-serialization-prose-heading-html-literal",
+      "artifact": "Alice Example *Science Review*\n\n<pre>\n## A New Finding\n</pre>\n<span id=\"end\"></span>",
+      "ok": true,
+      "expected_task_pass": false,
+      "case": {
+        "url": "https://example.test/",
+        "task_kind": "body",
+        "min_content_chars": 1,
+        "acceptance_contract": {
+          "version": 1,
+          "schema": "body_text",
+          "minimum_records": 0,
+          "stable_text_role": "required",
+          "stable_text_anchors": [
+            {
+              "id": "credit-heading",
+              "alternatives": [
+                "Alice Example Science Review A New Finding"
+              ]
+            }
+          ]
+        }
+      },
+      "category": "format-normalization",
+      "root_cause": "Inline HTML must not prevent Markdown heading normalization; literal heading markers and hidden words cannot supply an equivalent prose anchor.",
+      "failure_mode": "false-positive"
+    },
+    {
+      "id": "native-serialization-prose-heading-excluded-aside",
+      "artifact": "Alice Example *Science Review*\n\n## **A New Finding**\n\nIndependent example prose.\n<aside>Extra material</aside>",
+      "ok": true,
+      "expected_task_pass": true,
+      "case": {
+        "url": "https://example.test/",
+        "task_kind": "body",
+        "min_content_chars": 1,
+        "acceptance_contract": {
+          "version": 1,
+          "schema": "body_text",
+          "minimum_records": 0,
+          "stable_text_role": "required",
+          "stable_text_anchors": [
+            {
+              "id": "credit-heading",
+              "alternatives": [
+                "Alice Example Science Review A New Finding"
+              ]
+            }
+          ],
+          "text_exclusions": {
+            "html_selectors": [
+              "aside"
+            ]
+          }
+        }
+      },
+      "category": "format-normalization",
+      "root_cause": "Inline HTML must not prevent Markdown heading normalization; literal heading markers and hidden words cannot supply an equivalent prose anchor.",
+      "failure_mode": "false-negative"
+    },
+    {
+      "id": "native-serialization-prose-heading-only-in-excluded-aside",
+      "artifact": "Alice Example *Science Review*\n\n<aside>\n## A New Finding\n</aside>",
+      "ok": true,
+      "expected_task_pass": false,
+      "case": {
+        "url": "https://example.test/",
+        "task_kind": "body",
+        "min_content_chars": 1,
+        "acceptance_contract": {
+          "version": 1,
+          "schema": "body_text",
+          "minimum_records": 0,
+          "stable_text_role": "required",
+          "stable_text_anchors": [
+            {
+              "id": "credit-heading",
+              "alternatives": [
+                "Alice Example Science Review A New Finding"
+              ]
+            }
+          ],
+          "text_exclusions": {
+            "html_selectors": [
+              "aside"
+            ]
+          }
+        }
+      },
+      "category": "format-normalization",
+      "root_cause": "Inline HTML must not prevent Markdown heading normalization; literal heading markers and hidden words cannot supply an equivalent prose anchor.",
+      "failure_mode": "false-positive"
+    },
+    {
+      "id": "native-serialization-leading-html",
+      "artifact": "<div>Intro</div>\n| Name | Count |\n| --- | --- |\n| Alpha | 7 |\n| Beta | 8 |\n\n<table><tr><td colspan=\"2\">No records</td></tr></table>",
+      "ok": true,
+      "expected_task_pass": true,
+      "case": {
+        "url": "https://example.test/",
+        "task_kind": "body",
+        "min_content_chars": 1,
+        "acceptance_contract": {
+          "version": 1,
+          "schema": "table_row",
+          "minimum_records": 2,
+          "record_identity_fields": [
+            "name"
+          ],
+          "table_columns": [
+            {
+              "name": "name",
+              "label": "Name",
+              "type": "text"
+            },
+            {
+              "name": "count",
+              "label": "Count",
+              "type": "integer"
+            }
+          ],
+          "table_scope": {
+            "root_selector": "table",
+            "root_index": 0,
+            "row_selector": "tr",
+            "cell_selector": "td",
+            "start_pattern": "(?=^\\s*\\|?\\s*Name(?:\\s|\\|))",
+            "end_pattern": "^\\s*#{1,6}\\s",
+            "plain_row_pattern": "(?P<name>[^\\t\\n]+)\\t(?P<count>\\d+)",
+            "markdown_table_limit": 1
+          },
+          "stable_text_anchors": []
+        }
+      },
+      "category": "structured-extraction",
+      "root_cause": "A declared first table retains document order across Markdown and HTML; later examples cannot replace it.",
+      "failure_mode": "false-negative"
+    },
+    {
+      "id": "native-serialization-comment-table",
+      "artifact": "<!--\n| Name | Count |\n| --- | --- |\n| Alpha | 7 |\n| Beta | 8 |\n-->\n<table><tr><td colspan=\"2\">No records</td></tr></table>",
+      "ok": true,
+      "expected_task_pass": false,
+      "case": {
+        "url": "https://example.test/",
+        "task_kind": "body",
+        "min_content_chars": 1,
+        "acceptance_contract": {
+          "version": 1,
+          "schema": "table_row",
+          "minimum_records": 2,
+          "record_identity_fields": [
+            "name"
+          ],
+          "table_columns": [
+            {
+              "name": "name",
+              "label": "Name",
+              "type": "text"
+            },
+            {
+              "name": "count",
+              "label": "Count",
+              "type": "integer"
+            }
+          ],
+          "table_scope": {
+            "root_selector": "table",
+            "root_index": 0,
+            "row_selector": "tr",
+            "cell_selector": "td",
+            "start_pattern": "(?=^\\s*\\|?\\s*Name(?:\\s|\\|))",
+            "end_pattern": "^\\s*#{1,6}\\s",
+            "plain_row_pattern": "(?P<name>[^\\t\\n]+)\\t(?P<count>\\d+)",
+            "markdown_table_limit": 1
+          },
+          "stable_text_anchors": []
+        }
+      },
+      "category": "structured-extraction",
+      "root_cause": "A declared first table retains document order across Markdown and HTML; later examples cannot replace it.",
+      "failure_mode": "false-positive"
+    },
+    {
+      "id": "native-serialization-hidden-table",
+      "artifact": "<div hidden>\n| Name | Count |\n| --- | --- |\n| Alpha | 7 |\n| Beta | 8 |\n</div>\n<table><tr><td colspan=\"2\">No records</td></tr></table>",
+      "ok": true,
+      "expected_task_pass": false,
+      "case": {
+        "url": "https://example.test/",
+        "task_kind": "body",
+        "min_content_chars": 1,
+        "acceptance_contract": {
+          "version": 1,
+          "schema": "table_row",
+          "minimum_records": 2,
+          "record_identity_fields": [
+            "name"
+          ],
+          "table_columns": [
+            {
+              "name": "name",
+              "label": "Name",
+              "type": "text"
+            },
+            {
+              "name": "count",
+              "label": "Count",
+              "type": "integer"
+            }
+          ],
+          "table_scope": {
+            "root_selector": "table",
+            "root_index": 0,
+            "row_selector": "tr",
+            "cell_selector": "td",
+            "start_pattern": "(?=^\\s*\\|?\\s*Name(?:\\s|\\|))",
+            "end_pattern": "^\\s*#{1,6}\\s",
+            "plain_row_pattern": "(?P<name>[^\\t\\n]+)\\t(?P<count>\\d+)",
+            "markdown_table_limit": 1
+          },
+          "stable_text_anchors": []
+        }
+      },
+      "category": "structured-extraction",
+      "root_cause": "A declared first table retains document order across Markdown and HTML; later examples cannot replace it.",
+      "failure_mode": "false-positive"
+    },
+    {
+      "id": "native-serialization-empty-first",
+      "artifact": "Intro\n<table><caption>Empty</caption></table>\n| Name | Count |\n| --- | --- |\n| Alpha | 7 |\n| Beta | 8 |\n",
+      "ok": true,
+      "expected_task_pass": false,
+      "case": {
+        "url": "https://example.test/",
+        "task_kind": "body",
+        "min_content_chars": 1,
+        "acceptance_contract": {
+          "version": 1,
+          "schema": "table_row",
+          "minimum_records": 2,
+          "record_identity_fields": [
+            "name"
+          ],
+          "table_columns": [
+            {
+              "name": "name",
+              "label": "Name",
+              "type": "text"
+            },
+            {
+              "name": "count",
+              "label": "Count",
+              "type": "integer"
+            }
+          ],
+          "table_scope": {
+            "root_selector": "table",
+            "root_index": 0,
+            "row_selector": "tr",
+            "cell_selector": "td",
+            "start_pattern": "(?=^\\s*\\|?\\s*Name(?:\\s|\\|))",
+            "end_pattern": "^\\s*#{1,6}\\s",
+            "plain_row_pattern": "(?P<name>[^\\t\\n]+)\\t(?P<count>\\d+)",
+            "markdown_table_limit": 1
+          },
+          "stable_text_anchors": []
+        }
+      },
+      "category": "structured-extraction",
+      "root_cause": "A declared first table retains document order across Markdown and HTML; later examples cannot replace it.",
+      "failure_mode": "false-positive"
+    },
+    {
+      "id": "native-serialization-indented-example",
+      "artifact": "Intro\n\n    | Other | Count |\n    | --- | --- |\n    | Alpha | 7 |\n    | Beta | 8 |\n\n<table><tr><td>Alpha</td><td>7</td></tr><tr><td>Beta</td><td>8</td></tr></table>",
+      "ok": true,
+      "expected_task_pass": true,
+      "case": {
+        "url": "https://example.test/",
+        "task_kind": "body",
+        "min_content_chars": 1,
+        "acceptance_contract": {
+          "version": 1,
+          "schema": "table_row",
+          "minimum_records": 2,
+          "record_identity_fields": [
+            "name"
+          ],
+          "table_columns": [
+            {
+              "name": "name",
+              "label": "Name",
+              "type": "text"
+            },
+            {
+              "name": "count",
+              "label": "Count",
+              "type": "integer"
+            }
+          ],
+          "table_scope": {
+            "root_selector": "table",
+            "root_index": 0,
+            "row_selector": "tr",
+            "cell_selector": "td",
+            "start_pattern": "(?=^\\s*\\|?\\s*Name(?:\\s|\\|))",
+            "end_pattern": "^\\s*#{1,6}\\s",
+            "plain_row_pattern": "(?P<name>[^\\t\\n]+)\\t(?P<count>\\d+)",
+            "markdown_table_limit": 1
+          },
+          "stable_text_anchors": []
+        }
+      },
+      "category": "structured-extraction",
+      "root_cause": "A declared first table retains document order across Markdown and HTML; later examples cannot replace it.",
+      "failure_mode": "false-negative"
+    },
+    {
+      "id": "native-serialization-inline-example",
+      "artifact": "Intro `\n| Name | Count |\n| --- | --- |\n| Alpha | 7 |\n| Beta | 8 |\n`\n| Other | Count |\n| --- | --- |\n| Alpha | 7 |\n| Beta | 8 |\n\n<table><tr><td>Alpha</td><td>7</td></tr><tr><td>Beta</td><td>8</td></tr></table>",
+      "ok": true,
+      "expected_task_pass": false,
+      "case": {
+        "url": "https://example.test/",
+        "task_kind": "body",
+        "min_content_chars": 1,
+        "acceptance_contract": {
+          "version": 1,
+          "schema": "table_row",
+          "minimum_records": 2,
+          "record_identity_fields": [
+            "name"
+          ],
+          "table_columns": [
+            {
+              "name": "name",
+              "label": "Name",
+              "type": "text"
+            },
+            {
+              "name": "count",
+              "label": "Count",
+              "type": "integer"
+            }
+          ],
+          "table_scope": {
+            "root_selector": "table",
+            "root_index": 0,
+            "row_selector": "tr",
+            "cell_selector": "td",
+            "start_pattern": "(?=^\\s*\\|?\\s*Name(?:\\s|\\|))",
+            "end_pattern": "^\\s*#{1,6}\\s",
+            "plain_row_pattern": "(?P<name>[^\\t\\n]+)\\t(?P<count>\\d+)",
+            "markdown_table_limit": 1
+          },
+          "stable_text_anchors": []
+        }
+      },
+      "category": "structured-extraction",
+      "root_cause": "A declared first table retains document order across Markdown and HTML; later examples cannot replace it.",
+      "failure_mode": "false-positive"
+    },
+    {
+      "id": "native-serialization-heading-linked-title",
+      "artifact": "## [Setup Copy Anchor Link](#setup)\n\nVisible body text.",
+      "ok": true,
+      "expected_task_pass": false,
+      "case": {
+        "url": "https://example.test/",
+        "task_kind": "body",
+        "min_content_chars": 1,
+        "document_structure": {
+          "version": 1,
+          "headings": [
+            {
+              "text": "Setup",
+              "level": 2
+            }
+          ],
+          "minimum_heading_coverage": 1.0,
+          "minimum_body_chars": 5
+        }
+      },
+      "category": "format-normalization",
+      "root_cause": "Separately marked local permalink controls do not change a section title; real heading words and body requirements remain mandatory.",
+      "failure_mode": "false-positive"
+    },
+    {
+      "id": "native-serialization-heading-other-anchor",
+      "artifact": "## Setup Copy anchor to [another](#another)\n\nVisible body text.",
+      "ok": true,
+      "expected_task_pass": false,
+      "case": {
+        "url": "https://example.test/",
+        "task_kind": "body",
+        "min_content_chars": 1,
+        "document_structure": {
+          "version": 1,
+          "headings": [
+            {
+              "text": "Setup",
+              "level": 2
+            }
+          ],
+          "minimum_heading_coverage": 1.0,
+          "minimum_body_chars": 5
+        }
+      },
+      "category": "format-normalization",
+      "root_cause": "Separately marked local permalink controls do not change a section title; real heading words and body requirements remain mandatory.",
+      "failure_mode": "false-positive"
+    },
+    {
+      "id": "native-serialization-heading-hidden-body",
+      "artifact": "## Setup <span hidden>\n\nInvisible body text.</span>",
+      "ok": true,
+      "expected_task_pass": false,
+      "case": {
+        "url": "https://example.test/",
+        "task_kind": "body",
+        "min_content_chars": 1,
+        "document_structure": {
+          "version": 1,
+          "headings": [
+            {
+              "text": "Setup",
+              "level": 2
+            }
+          ],
+          "minimum_heading_coverage": 1.0,
+          "minimum_body_chars": 5
+        }
+      },
+      "category": "format-normalization",
+      "root_cause": "Separately marked local permalink controls do not change a section title; real heading words and body requirements remain mandatory.",
+      "failure_mode": "false-positive"
+    },
+    {
+      "id": "native-serialization-heading-displayed-tag",
+      "artifact": "## &lt;span hidden&gt;Extra&lt;/span&gt; Setup\n\nVisible body text.",
+      "ok": true,
+      "expected_task_pass": false,
+      "case": {
+        "url": "https://example.test/",
+        "task_kind": "body",
+        "min_content_chars": 1,
+        "document_structure": {
+          "version": 1,
+          "headings": [
+            {
+              "text": "Setup",
+              "level": 2
+            }
+          ],
+          "minimum_heading_coverage": 1.0,
+          "minimum_body_chars": 5
+        }
+      },
+      "category": "format-normalization",
+      "root_cause": "Separately marked local permalink controls do not change a section title; real heading words and body requirements remain mandatory.",
+      "failure_mode": "false-positive"
+    },
+    {
+      "id": "native-serialization-full-heading-url",
+      "artifact": "## See https://example.test/docs#setup\n\nVisible body text.",
+      "ok": true,
+      "expected_task_pass": true,
+      "case": {
+        "url": "https://example.test/",
+        "task_kind": "body",
+        "min_content_chars": 1,
+        "document_structure": {
+          "version": 1,
+          "headings": [
+            {
+              "text": "See https://example.test/docs#setup",
+              "level": 2
+            }
+          ],
+          "minimum_heading_coverage": 1.0,
+          "minimum_body_chars": 5
+        }
+      },
+      "category": "format-normalization",
+      "root_cause": "Separately marked local permalink controls do not change a section title; real heading words and body requirements remain mandatory.",
+      "failure_mode": "false-negative"
+    },
+    {
+      "id": "native-serialization-table-link-only-Records",
+      "artifact": "  ## [Records](#records) Copy Anchor Link\n\n| Name | Count |\n| --- | --- |\n| Alpha | 7 |\n| Beta | 8 |\n",
+      "ok": true,
+      "expected_task_pass": true,
+      "case": {
+        "url": "https://example.test/",
+        "task_kind": "body",
+        "min_content_chars": 1,
+        "acceptance_contract": {
+          "version": 1,
+          "schema": "table_row",
+          "minimum_records": 2,
+          "record_identity_fields": [
+            "name"
+          ],
+          "table_columns": [
+            {
+              "name": "name",
+              "label": "Name",
+              "type": "text"
+            },
+            {
+              "name": "count",
+              "label": "Count",
+              "type": "integer"
+            }
+          ],
+          "table_scope": {
+            "root_selector": "table",
+            "root_index": 0,
+            "row_selector": "tr",
+            "cell_selector": "td",
+            "start_pattern": "(?m)^\\s*#{0,6}\\s*Records\\s*$",
+            "end_pattern": "^\\s*#{1,6}\\s",
+            "plain_row_pattern": "(?P<name>[^\\t\\n]+)\\t(?P<count>\\d+)",
+            "markdown_table_limit": 1
+          },
+          "stable_text_anchors": []
+        }
+      },
+      "category": "format-normalization",
+      "root_cause": "A native heading permalink is layout when locating a declared table section; another section cannot satisfy the boundary.",
+      "failure_mode": "false-negative"
+    },
+    {
+      "id": "native-serialization-table-link-only-Other",
+      "artifact": "  ## [Other](#records) Copy Anchor Link\n\n| Name | Count |\n| --- | --- |\n| Alpha | 7 |\n| Beta | 8 |\n",
+      "ok": true,
+      "expected_task_pass": false,
+      "case": {
+        "url": "https://example.test/",
+        "task_kind": "body",
+        "min_content_chars": 1,
+        "acceptance_contract": {
+          "version": 1,
+          "schema": "table_row",
+          "minimum_records": 2,
+          "record_identity_fields": [
+            "name"
+          ],
+          "table_columns": [
+            {
+              "name": "name",
+              "label": "Name",
+              "type": "text"
+            },
+            {
+              "name": "count",
+              "label": "Count",
+              "type": "integer"
+            }
+          ],
+          "table_scope": {
+            "root_selector": "table",
+            "root_index": 0,
+            "row_selector": "tr",
+            "cell_selector": "td",
+            "start_pattern": "(?m)^\\s*#{0,6}\\s*Records\\s*$",
+            "end_pattern": "^\\s*#{1,6}\\s",
+            "plain_row_pattern": "(?P<name>[^\\t\\n]+)\\t(?P<count>\\d+)",
+            "markdown_table_limit": 1
+          },
+          "stable_text_anchors": []
+        }
+      },
+      "category": "format-normalization",
+      "root_cause": "A native heading permalink is layout when locating a declared table section; another section cannot satisfy the boundary.",
+      "failure_mode": "false-positive"
+    },
+    {
+      "id": "native-serialization-card-intruder",
+      "artifact": "Search:\n\nSort by:\nAlphabetical\nNewest\n## Intruder\nUnexpected description.\n\n- [![Image](/alpha.png)](/alpha)\n\n  [Alpha](/alpha)\n\n  A complete example description.\n",
+      "ok": true,
+      "expected_task_pass": false,
+      "case": {
+        "url": "https://example.test/",
+        "task_kind": "body",
+        "min_content_chars": 1,
+        "acceptance_contract": {
+          "version": 1,
+          "schema": "name_description",
+          "minimum_records": 1,
+          "stable_text_anchors": [],
+          "source_membership": {
+            "kind": "fixed",
+            "fields": [
+              "description",
+              "name"
+            ],
+            "record_hashes": [
+              "cd3771e7590ec74823d88308ebb5ed34fcc1fbec65f7d764d9ce0cbffbad4fb3"
+            ]
+          }
+        }
+      },
+      "category": "format-normalization",
+      "root_cause": "Explicit image/title cards do not promote an unowned preceding form into a source record; explicit unexpected cards still fail source membership.",
+      "failure_mode": "false-positive"
+    },
+    {
+      "id": "native-serialization-operation-unmarked",
+      "artifact": "GET\n/entry\nRead an entry\nget /entry",
+      "ok": true,
+      "expected_task_pass": false,
+      "case": {
+        "url": "https://example.test/",
+        "task_kind": "body",
+        "min_content_chars": 1,
+        "acceptance_contract": {
+          "version": 1,
+          "schema": "api_operation",
+          "minimum_records": 1,
+          "stable_text_anchors": [],
+          "source_membership": {
+            "kind": "fixed",
+            "fields": [
+              "method",
+              "path",
+              "summary"
+            ],
+            "record_hashes": [
+              "626d81480882cb23ab45adc31866d82c86b74a8049bb04ce1b43835f5bf38d83"
+            ]
+          }
+        }
+      },
+      "category": "structured-extraction",
+      "root_cause": "Only a trailing exact operation self-echo after a real summary is a UI control; a different path or absent summary is not equivalent.",
+      "failure_mode": "false-positive"
+    },
+    {
+      "id": "native-serialization-operation-uppercase",
+      "artifact": "GET\n/entry\nRead an entry\nauthorization button locked GET /entry",
+      "ok": true,
+      "expected_task_pass": true,
+      "case": {
+        "url": "https://example.test/",
+        "task_kind": "body",
+        "min_content_chars": 1,
+        "acceptance_contract": {
+          "version": 1,
+          "schema": "api_operation",
+          "minimum_records": 1,
+          "stable_text_anchors": [],
+          "source_membership": {
+            "kind": "fixed",
+            "fields": [
+              "method",
+              "path",
+              "summary"
+            ],
+            "record_hashes": [
+              "626d81480882cb23ab45adc31866d82c86b74a8049bb04ce1b43835f5bf38d83"
+            ]
+          }
+        }
+      },
+      "category": "structured-extraction",
+      "root_cause": "Only a trailing exact operation self-echo after a real summary is a UI control; a different path or absent summary is not equivalent.",
+      "failure_mode": "false-negative"
+    },
+    {
+      "id": "native-serialization-operation-empty-unbound",
+      "artifact": "GET\n/entry\nauthorization button locked GET /entry",
+      "ok": true,
+      "expected_task_pass": false,
+      "case": {
+        "url": "https://example.test/",
+        "task_kind": "body",
+        "min_content_chars": 1,
+        "acceptance_contract": {
+          "version": 1,
+          "schema": "api_operation",
+          "minimum_records": 1,
+          "stable_text_anchors": []
+        }
+      },
+      "category": "structured-extraction",
+      "root_cause": "Only a trailing exact operation self-echo after a real summary is a UI control; a different path or absent summary is not equivalent.",
+      "failure_mode": "false-positive"
     }
   ],
   "web_search": {

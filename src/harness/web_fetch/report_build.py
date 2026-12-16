@@ -450,11 +450,11 @@ def _select_report_scope(output, dataset, records, scope=None):
             raise ValueError('Requested report scores are unavailable; rescore saved outputs first')
         if metrics.get('content_scope_requirements_sha256') != digest:
             raise ValueError('Saved report scores do not match the selected requirements')
-    if all(not row['metrics'].get('evaluation_content_scope') or row['metrics']['evaluation_content_scope'] == scope for row in records):
-        return dataset, records
     selected = deepcopy(dataset)
     selected['cases'] = [select_content_scope(case, scope)[0] if case.get('content_scopes') else deepcopy(case)
                          for case in dataset['cases']]
+    if all(not row['metrics'].get('evaluation_content_scope') or row['metrics']['evaluation_content_scope'] == scope for row in records):
+        return selected, records
     selected['content_scope'] = scope
     rows = deepcopy(records)
     cases = {case['id']: case for case in selected['cases']}

@@ -1328,8 +1328,15 @@ def evaluate_content(
         result["content_decision_basis"] = "stable_and_composite_acceptance_contract"
     if document_structure:
         from .document_structure import evaluate_document_structure
+        structure_content = prose_content if is_html else visible_content
+        if not is_html and not literal:
+            from .reference_quality import markdown_heading_text, visible_mixed_html_text
+            # Identify heading controls while their local permalink markers are
+            # still present, then apply the same HTML visibility boundary.
+            structure_content = visible_mixed_html_text(
+                markdown_heading_text(prose_content, preserve_markers=True))
         structure = evaluate_document_structure(
-            prose_content if is_html else visible_content,
+            structure_content,
             document_structure, html_document=is_html, representation=representation,
         )
         result.update(structure)

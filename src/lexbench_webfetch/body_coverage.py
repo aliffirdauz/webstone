@@ -24,7 +24,7 @@ def native_markup_body_text(content, fallback):
         return visible_mixed_html_text(content)
     from bs4 import ParserRejectedMarkup
     try:
-        visible = visible_html_text(masked, preserve_links=True)
+        visible = visible_html_text(masked, preserve_links=True, preserve_source_whitespace=True)
     except ParserRejectedMarkup:
         return fallback
     for token, literal in reversed(list(protected.items())):

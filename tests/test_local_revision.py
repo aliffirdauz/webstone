@@ -728,3 +728,63 @@ def test_bad_predecessor_rejects_before_scoring_or_writes(tmp_path, two_revision
     with pytest.raises(ValueError,match='binding changed'):
         revise_local_snapshot(tmp_path,configuration)
     assert before=={p.relative_to(tmp_path):p.read_bytes()for p in tmp_path.rglob('*')if p.is_file()}
+
+
+@pytest.mark.parametrize('mutation', ['allowed', 'evidence', 'source', 'version', 'profile-name', 'prompt', 'boolean', 'float'])
+def test_scoped_offline_revision_preserves_inputs(tmp_path, mutation):
+    from copy import deepcopy
+
+    raw = b'Complete article body\nPublisher contact'
+    requirements = {'task_prompt': 'Return the article.', 'min_content_chars': 1,
+        'required_facts': [{'id': 'body', 'alternatives': ['Complete article body']},
+                           {'id': 'contact', 'alternatives': ['Contact publisher']}]}
+    case = {'id': 'scoped', 'url': 'https://example.test/article',
+        'content_scope': 'full', 'scoring_scope': 'full',
+        'content_scopes': {'version': 1, **{name: {
+            'requirements': deepcopy(requirements),
+            'evidence': {'scope': name, 'source_sha256': 'a' * 64}}
+            for name in ('main', 'full')}}}
+    (tmp_path/'answer.txt').write_bytes(raw)
+    row = {'attempt_id': 'p__scoped', 'provider': 'p', 'case_id': 'scoped', 'ok': True,
+        'artifact_path': 'answer.txt', 'elapsed_ms': 17, 'metrics': score_attempt(case, raw, ok=True)}
+    assert not task_passed(True, row['metrics'])
+    (tmp_path/'dataset.json').write_text(json.dumps({'cases': [case], 'comparison': {}}), encoding='utf-8')
+    (tmp_path/'results.jsonl').write_text(json.dumps(row)+'\n', encoding='utf-8')
+    original = [(tmp_path/name).read_bytes() for name in ('dataset.json', 'results.jsonl')]
+    revised = deepcopy(case)
+    for name in ('main', 'full'):
+        revised['content_scopes'][name]['requirements']['required_facts'][1]['alternatives'].append('Publisher contact')
+    if mutation == 'evidence':
+        revised['content_scopes']['full']['evidence']['source_sha256'] = 'b'*64
+    elif mutation == 'source':
+        revised['content_scopes']['full']['requirements']['source_benchmark'] = {'mode': 'changed'}
+    elif mutation == 'version':
+        revised['content_scopes']['version'] = 2
+    elif mutation == 'prompt':
+        revised['content_scopes']['main']['requirements']['task_prompt'] = 'Different instruction'
+    elif mutation in ('boolean', 'float'):
+        revised['content_scopes']['version'] = True if mutation == 'boolean' else 1.0
+    elif mutation == 'profile-name':
+        revised['content_scopes']['other'] = revised['content_scopes'].pop('main')
+    config = tmp_path/'correction.json'
+    config.write_text(json.dumps({'cases': [revised], 'rule_revision': True,
+        'authority': {'description': 'Independent reference establishes an equivalent contact label.'},
+        'regression_ids': ['native-serialization-django-stable-alias',
+                           'native-serialization-django-other-release']}), encoding='utf-8')
+    if mutation != 'allowed':
+        with pytest.raises(ValueError):
+            revise_local_snapshot(tmp_path, config)
+        assert original == [(tmp_path/name).read_bytes() for name in ('dataset.json', 'results.jsonl')]
+        return
+    receipt = revise_local_snapshot(tmp_path, config)
+    result = json.loads((tmp_path/'results.jsonl').read_text(encoding='utf-8'))
+    assert receipt['changed_case_ids'] == ['scoped']
+    assert receipt['provider_calls_added'] == 0
+    assert task_passed(True, result['metrics'])
+    assert result['elapsed_ms'] == row['elapsed_ms']
+    assert result['metrics']['content_sha256'] == row['metrics']['content_sha256']
+    assert (tmp_path/'answer.txt').read_bytes() == raw
+
+    from harness.web_fetch.report_build import _select_report_scope
+    projected, _ = _select_report_scope(tmp_path, {'cases': [revised]}, [result], 'full')
+    assert 'Publisher contact' in projected['cases'][0]['required_facts'][1]['alternatives']

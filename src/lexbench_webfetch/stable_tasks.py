@@ -91,15 +91,20 @@ def _unwrap_links(text, schema):
     Only explicit markup creates boundaries; text from separate cards is never
     flattened together. Image alt text is not a substitute for a visible title.
     """
+    if '[' not in text:
+        return text
     pairs = markdown_delimiter_pairs(text)
     output, i = [], 0
     while i < len(text):
-        image = is_markdown_image_start(text, i)
-        start = i + 1 if image else i
-        if text[start:start + 1] != "[":
-            output.append(text[i])
-            i += 1
-            continue
+        bracket = text.find('[', i)
+        if bracket == -1:
+            output.append(text[i:])
+            break
+        start = bracket
+        image = bracket > i and is_markdown_image_start(text, bracket - 1)
+        opening = bracket - 1 if image else bracket
+        output.append(text[i:opening])
+        i = opening
         end = pairs.get(start)
         destination = end + 1 if end is not None else len(text)
         close = pairs.get(destination) if text[destination:destination + 1] == "(" else None
@@ -266,14 +271,18 @@ def _visible(text, schema=None, *, normalized_html=False, representation=None, a
         marker += '-'
     body_view = schema in {None, 'body_text', 'page_identity'}
     spans = _markdown_code_payloads(text, preserve_delimiters=not body_view)
-    for start, end, payload in reversed(spans):
+    parts, current = [], 0
+    for start, end, payload in spans:
         token = marker + str(len(literals)) + '\ue027'
         # Code line endings are literal, never Markdown soft breaks. Keep
         # them opaque to the later prose-only newline folding.
         if body_view and anchor_layout:
             payload = payload.replace('\n', '\n\n')
         literals[token] = payload
-        text = text[:start] + token + text[end:]
+        parts.extend((text[current:start], token))
+        current = end
+    if parts:
+        text = ''.join(parts) + text[current:]
     if body_view and anchor_layout:
         # Preserve explicit hard breaks before escape decoding and visible
         # projection erase their trailing-space/backslash syntax.
@@ -282,10 +291,21 @@ def _visible(text, schema=None, *, normalized_html=False, representation=None, a
     def rendered_literal(match):
         raw = match[0]
         punctuation = match[1]
-        if punctuation is not None:
-            if schema == 'table_row' and punctuation in {'|', '\\'}:
+        if match[2] is not None:
+            # Keep adjacent escape pairs in one opaque token. Only the final
+            # pair can be a hard line break; an odd backslash remains separate.
+            if schema == 'table_row':
                 return raw
-            if punctuation == '\\' and re.match(r'[ \t]*\n', text[match.end():]):
+            token = marker + str(len(literals)) + '\ue027'
+            suffix = ''
+            if re.compile(r'[ \t]*\n').match(text, match.end()):
+                raw, suffix = raw[:-2], raw[-2:]
+                if not raw:
+                    return suffix
+            literals[token] = raw[:len(raw) // 2] if body_view else raw
+            return token + suffix
+        if punctuation is not None:
+            if schema == 'table_row' and punctuation == '|':
                 return raw
         elif normalized_html:
             return raw
@@ -296,8 +316,8 @@ def _visible(text, schema=None, *, normalized_html=False, representation=None, a
         # Keep emitted delimiters opaque until an owned record scalar is read.
         literals[token] = '\\' + value if not body_view and value in {'`', '\\'} else value
         return token
-    text = re.sub(r'\\([!"#$%&\'()*+,\-./:;<=>?@\[\]\\^_`{|}~])'
-                  r'|&(?:#[xX][0-9a-fA-F]+|#\d+|[A-Za-z][A-Za-z0-9]*);',
+    text = re.sub(r'\\([!"#$%&\'()*+,\-./:;<=>?@\[\]^_`{|}~])'
+                  r'|((?:\\\\)+)|&(?:#[xX][0-9a-fA-F]+|#\d+|[A-Za-z][A-Za-z0-9]*);',
                   rendered_literal, text)
     # An actual inline HTML break in Markdown is layout. Preserve escaped
     # markup and code spans, and decode character references only afterward.
@@ -335,8 +355,9 @@ def _visible(text, schema=None, *, normalized_html=False, representation=None, a
     # text as ordinary emphasis, without flattening other punctuation.
     text = re.sub(r"(?<!\w)([*_])\s*([^\n]*?\S)\s*\1(?!\w)", r"\2", text)
     # Preserve newlines: flattening them would let one card borrow another's fields.
-    for token, literal in literals.items():
-        text = text.replace(token, literal)
+    if literals:
+        pattern = re.escape(marker) + r'\d+\ue027'
+        text = re.sub(pattern, lambda match: literals.get(match[0], match[0]), text)
     return text.replace("\r\n", "\n")
 
 
@@ -716,6 +737,14 @@ def _operations(lines):
             if path:
                 fields["path"] = path[1]
                 summary = ([path[2]] if path[2] else []) + rest[1:]
+                # A repeated operation identity is a UI control, not summary
+                # prose. Remove only a trailing exact self-echo after real text;
+                # another path/method and a missing summary remain untouched.
+                echo = (r"(?i:authorization button (?:unlocked|locked)\s+)"
+                        + r"(?i:" + re.escape(fields["method"]) + r")\s+"
+                        + re.escape(fields["path"]))
+                while summary and re.fullmatch(echo, summary[-1].strip()):
+                    summary.pop()
                 fields["summary"] = " ".join(_field(s, "summary") for s in summary)
         records.append(_record(fields, "api_operation"))
         i = j
@@ -729,6 +758,10 @@ def _descriptions(text, *, literal=False):
         # visible linked title. It is a stronger ownership boundary than blank
         # lines, which may legitimately occur inside a card description.
         prefix, *marked = text.split(_CARD_BOUNDARY)
+        # A leading sort control before explicitly owned cards is page UI.
+        # Preserve other plain/marked prefix records, including incomplete ones.
+        prefix = re.sub(r'(?m)(?:\A|\n[ \t]*\n)[ \t]*Sort by:[ \t]*\n(?:[ \t]*[^\W\d_]+[ \t]*\n)*(?:[ \t]*\n|\Z)',
+                        '', prefix, count=1, flags=re.I)
         records.extend(_descriptions(prefix, literal=literal))
         for block in marked:
             following = None if literal else re.search(r"(?m)^\s*(?:[-*+]|\d+[.)])[ \t]+\S.*$", block)
@@ -1818,6 +1851,9 @@ def evaluate_stable_task(content: str, contract: dict, base_url: str = "", eligi
     count_policy = contract.get("record_count_policy")
     minimum, maximum = contract["minimum_records"], contract.get("maximum_records")
     patterns = contract.get("page_patterns", [])
+    if schema == 'table_row' and representation not in ('html', 'plain_text'):
+        from .reference_quality import markdown_heading_text
+        content = markdown_heading_text(content, preserve_markers=True)
     visible = _visible(content, schema, representation=representation)
     if schema in {'body_text', 'page_identity'} and not native_html and anchor_text is not None:
         from .reference_quality import markdown_literal_spans
@@ -1848,15 +1884,24 @@ def evaluate_stable_task(content: str, contract: dict, base_url: str = "", eligi
             from .dynamic_lists import visible_html_text
             anchor_visible = visible_html_text(html_candidate)
     original_markdown_visible = None
-    if anchor_visible is None and representation != 'plain_text':
+    heading_text = content
+    if not native_html and representation != 'plain_text':
         from .reference_quality import markdown_heading_text
         heading_text = markdown_heading_text(content)
-        if heading_text != content:
+        if heading_text != content and anchor_visible is None:
             anchor_visible = _visible(heading_text, schema)
             # An unfenced code comment is indistinguishable from an ATX
             # heading. Keep literal evidence on its original visible surface
             # as well; never add this fallback to an HTML projection.
             original_markdown_visible = visible
+        elif heading_text != content and schema in {'body_text', 'page_identity'}:
+            # Strip Markdown headings before projecting inline HTML, so an
+            # unrelated tag cannot change prose equivalence. Never fall back
+            # to unprojected HTML, which could admit hidden text.
+            from .reference_quality import visible_mixed_html_text
+            anchor_visible = _visible(visible_mixed_html_text(heading_text), schema,
+                                      normalized_html=True, representation=representation,
+                                      anchor_layout=True)
     non_record_content = content
     exclusions = dict(contract.get('text_exclusions', {}))
     if contract.get('content_scope') == 'target_content':
@@ -2010,10 +2055,14 @@ def evaluate_stable_task(content: str, contract: dict, base_url: str = "", eligi
     if completed_body_view and not native_html and representation != 'plain_text':
         visible = _visible(content, schema, representation=representation, anchor_layout=True)
         if exclusions:
-            from .reference_quality import markdown_heading_text
+            from .reference_quality import markdown_heading_text, visible_mixed_html_text
             anchor_source = (markdown_heading_text(non_record_content)
-                             if original_markdown_visible is not None else non_record_content)
-            anchor_visible = _visible(anchor_source, schema, representation=representation, anchor_layout=True)
+                             if original_markdown_visible is not None or anchor_text is not None
+                             else non_record_content)
+            if anchor_text is not None:
+                anchor_source = visible_mixed_html_text(anchor_source)
+            anchor_visible = _visible(anchor_source, schema, normalized_html=anchor_text is not None,
+                                      representation=representation, anchor_layout=True)
             if original_markdown_visible is not None:
                 original_markdown_visible = visible
             for pattern in exclusions.get('text_patterns', []):

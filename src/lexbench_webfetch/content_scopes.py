@@ -59,7 +59,7 @@ def select_content_scope(case: dict, scope: str | None = None) -> tuple[dict, st
     selected = selected or "full"
     if selected not in SCOPES:
         raise ValueError("content_scope must be main or full")
-    if profiles.get("version") != 1 or set(profiles) != {"version", *SCOPES}:
+    if type(profiles.get("version")) is not int or profiles["version"] != 1 or set(profiles) != {"version", *SCOPES}:
         raise ValueError("Explicit content scope requires annotated main and full profiles")
     for name in SCOPES:
         profile = profiles[name]
