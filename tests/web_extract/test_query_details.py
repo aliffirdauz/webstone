@@ -507,3 +507,15 @@ def test_prompt_in_task_channel_verifies_enriched_schema():
                 "schema": instruction_schema(case["schema"], "Find the name")}
     assert query_details.receipt_status(settings, case, "Find the name") == "match"
     assert query_details.receipt_status(settings, case, "Another question") == "warning"
+
+
+def test_redacted_schema_does_not_imply_an_exact_receipt_match():
+    case = {"url": "https://example.org", "schema": {"properties": {
+        "api_key": {"type": "string"}}}}
+    settings = {"source_url": case["url"], "task_prompt": {"text": "Find the key"},
+                "schema": instruction_schema(case["schema"], "Find the key")}
+    view, receipts = query_details.public_tasks({"cases": {"sample": case}})
+    public = view["cases"]["sample"]
+    assert len(receipts) == 1
+    assert query_details.receipt_status(settings, public, "Find the key") == "redacted"
+    assert query_details.receipt_status(settings, public, "Wrong request") == "warning"

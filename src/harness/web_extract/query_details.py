@@ -82,6 +82,39 @@ def input_authorities(model, content):
     return tuple(dict.fromkeys(paths))
 
 
+TASK_VIEWS = "public-evidence/query-tasks/"
+
+
+def public_tasks(matrix, *, output=None):
+    """Project sensitive task fields only after verification of the original measurements."""
+    from harness.reporting.publication_privacy import project_evidence_view
+
+    cases, receipts = {}, []
+    for cid, original in matrix["cases"].items():
+        case = cases[cid] = dict(original)
+        for key in ("query", "schema", "reference"):
+            if key not in original:
+                continue
+            raw = json_dumps(original[key], ensure_ascii=False).encode()
+            if not report.public_risk(raw):
+                continue
+            name = TASK_VIEWS + case_route(cid) + "-" + key + ".json"
+            view, receipt = project_evidence_view(
+                name, raw, role="diagnostic_log", content_format="json",
+                host_names=report.publication_host_names(),
+            )
+            if report.public_risk(view):
+                raise ValueError("Unsafe query task field")
+            case[key] = parse_utf8_json(view, preserve_decimal=True)
+            case.setdefault("task_view_hashes", {})[key] = receipt["original_sha256"]
+            receipts.append(receipt)
+            if output is not None:
+                path = output / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(view)
+    return {**matrix, "cases": cases}, receipts
+
+
 def published_details(index, matrix, output):
     """Reuse a frozen report's public views without reprocessing its private originals."""
     binding = index["published_report"]
@@ -98,6 +131,9 @@ def published_details(index, matrix, output):
         return read_bound({"path": str(root / name), "sha256": manifest["files"][name]}, cache)
 
     _, previous = verified("data/query-results.json")
+    if previous["cases"] != matrix["cases"]:
+        # A published projection must still bind the exact original task fields.
+        matrix, _ = public_tasks(matrix)
     if any(previous[key] != matrix[key] for key in ("cases", "methods")):
         raise ValueError("Published query detail population or scores differ")
     receipts = {r["path"]: r for r in manifest["public_evidence_views"]
@@ -289,6 +325,10 @@ def receipt_status(request, case, expected_prompt):
         prompt is not None and prompt != expected_prompt for prompt in prompts
     ):
         return "warning"
+    # A public schema projection may replace a complete property with text.
+    # Only the private task can establish an exact match in that case.
+    if "schema" in case.get("task_view_hashes", {}):
+        return "redacted"
     expected = instruction_schema(case["schema"], expected_prompt if any(prompts) else None)
     if request["schema"] == expected:
         return "match"

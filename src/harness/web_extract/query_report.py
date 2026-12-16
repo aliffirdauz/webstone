@@ -374,12 +374,13 @@ def assemble(output, content, *, home, run, language, profile):
     (output / "app.js").write_text(report.JS, encoding="utf-8")
     report.copy_report_assets(output, content, model)
     profile_view = report.copy_input_profile(output, profile)
-    save_json(output / DATA, matrix)
     from harness.web_extract import query_details
 
     detail_pages, detail_receipts = query_details.assemble(
         matrix, model, content, home, output=output
     )
+    matrix, task_receipts = query_details.public_tasks(matrix, output=output)
+    save_json(output / DATA, matrix)
     navigation = [
         {"route": route, "label": page_label(route), "primary": route in PRIMARY_ROUTES}
         for route in (
@@ -404,7 +405,7 @@ def assemble(output, content, *, home, run, language, profile):
         audit=None,
         completion=None,
         input_profile=profile_view,
-        public_receipts=[profile_view, *detail_receipts],
+        public_receipts=[profile_view, *task_receipts, *detail_receipts],
         observations=len(matrix["cases"]) * len(labels),
         planned_methods=list(labels),
         title=model["title"],
@@ -709,7 +710,19 @@ def verify_authority(output, profile, home):
         method: item["label"] for method, item in model["participants"].items()
     }:
         raise ValueError("Query report method labels differ from the selected profile")
-    matrix = verified_matrix(home, profile, model)
+    from harness.web_extract import query_details
+
+    original = verified_matrix(home, profile, model)
+    matrix, task_receipts = query_details.public_tasks(original)
+    declared_tasks = [
+        r for r in manifest["public_evidence_views"]
+        if r["path"].startswith(query_details.TASK_VIEWS)
+    ]
+    if declared_tasks != task_receipts or any(
+        digest((output / r["path"]).read_bytes()) != r["published_sha256"]
+        for r in task_receipts
+    ):
+        raise ValueError("Query task public views differ from frozen evidence")
     if (
         manifest["content_sha256"] != digest(content.read_bytes())
         or manifest["dataset_manifest_sha256"]
@@ -729,9 +742,7 @@ def verify_authority(output, profile, home):
         )
         if document.select("[data-query-reviews]") != expected.select("[data-query-reviews]"):
             raise ValueError("Query review status differs from bound review evidence")
-    from harness.web_extract import query_details
-
-    details, receipts = query_details.assemble(read_json(output / DATA), model, content, home)
+    details, receipts = query_details.assemble(original, model, content, home)
     if details is not None:
         for cid, record in details.items():
             path = output / (
@@ -751,44 +762,6 @@ def verify_authority(output, profile, home):
     for asset in model.get("assets", []):
         if manifest["files"].get(asset["path"]) != asset["sha256"]:
             raise ValueError("Public report asset differs from its frozen content")
-
-
-def file_risk(name, raw):
-    """Frozen task definitions retain public documentation examples.
-
-    Frozen public task text is checked byte-for-byte against bound inputs separately.
-    The ordinary publication scanner still owns every other field and file.
-    """
-    if name == DATA:
-        value = read_json_bytes(raw)
-        value["cases"] = {
-            cid: {
-                key: item
-                for key, item in case.items()
-                if key not in {"query", "schema", "reference"}
-            }
-            for cid, case in value["cases"].items()
-        }
-        raw = json_dumps(value, ensure_ascii=False).encode()
-    elif name == "zh/dataset.html" or name.startswith("zh/case-"):
-        page = BeautifulSoup(raw, "html.parser")
-        if name == "zh/dataset.html":
-            section = page.select_one("[data-query-dataset]")
-            fields = "[data-query-text], [data-query-schema], [data-query-reference]"
-        else:
-            section = page.select_one("[data-query-detail]")
-            fields = "[data-task-query], [data-task-schema], [data-task-reference]"
-        if section:
-            for detail in section.select(fields):
-                detail.decompose()
-        raw = str(page).encode()
-    return report.public_risk(raw)
-
-
-def read_json_bytes(raw):
-    from harness.web_extract.query_contract import strict_json
-
-    return strict_json(raw.decode("utf-8"))
 
 
 def check(output, *, release=False, visual_receipt=None):
@@ -829,7 +802,7 @@ def check(output, *, release=False, visual_receipt=None):
         raw = path.read_bytes()
         if (
             path.is_symlink()
-            or file_risk(name, raw)
+            or report.public_risk(raw)
             or (name in manifest["files"] and digest(raw) != manifest["files"][name])
         ):
             raise ValueError("Unsafe or changed query report file: " + name)
