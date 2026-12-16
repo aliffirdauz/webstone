@@ -53,6 +53,37 @@ def test_one_single_schema_benchmark_owns_unlabelled_homes():
         review_prompt("unknown-review/1")
 
 
+def test_product_request_explains_the_stock_default_when_the_page_is_silent(monkeypatch):
+    from harness.http_client import HttpResponse
+    from harness.web_extract import pipeline
+
+    monkeypatch.setenv("BROWSERBASE_API_KEY", "synthetic")
+    requests = []
+
+    def send(url, **options):
+        requests.append(options["json_body"])
+        return HttpResponse(200, url, {}, b'{}')
+
+    monkeypatch.setattr(pipeline, "request", send)
+    benchmark = fixed_field_benchmark()
+    pipeline.provider_call(
+        "browserbase-json",
+        '<main><h1>Example product</h1><p>Price: 25</p></main>',
+        "https://shop.example/product",
+        "https://snapshot.example/product",
+        schema=benchmark.schema,
+        prompt=benchmark.instructions,
+    )
+    properties = requests[0]["schema"]["properties"]
+    stock_instruction = properties["availability"]["description"]
+    assert "Assume InStock unless explicitly out of stock" in stock_instruction
+    assert "Null if unknown" not in stock_instruction
+    # The default applies only to stock; missing price and SKU remain nullable.
+    for field in ("price", "sku"):
+        assert "null" in properties[field]["type"]
+        assert "null for absent price or SKU" in properties[field]["description"]
+
+
 @pytest.mark.parametrize("name", BENCHMARKS.names())
 def test_benchmarks_supply_the_shared_adapter_hooks(name, tmp_path):
     from harness.adapters import BenchmarkAdapter

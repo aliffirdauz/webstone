@@ -124,10 +124,14 @@ def metric_dict(value) -> dict:
     }
 
 
-def official_metrics(calculator, predicted: str, reference: str) -> dict:
+def official_metrics(calculator, predicted: str, reference: str, *,
+                     meta: dict | None = None, ok: bool = True) -> dict:
     """Score one delivered output with the prepared pinned calculator."""
+    if meta is not None:
+        return revised_metrics({}, calculator, predicted, reference, meta, ok,
+                               reference_changed=True)
     calculated = calculator.calculate_all(
-        predicted_content=predicted,
+        predicted_content=predicted if ok else "",
         groundtruth_content=reference,
         predicted_content_list=None,
         groundtruth_content_list=None,
@@ -141,7 +145,9 @@ def aggregate(rows: list[dict]) -> dict:
     for row in rows:
         for name in CORE_METRICS:
             metric = row.get("metrics", {}).get(name, {})
-            if not metric or metric.get("details", {}).get("availability") == "reference_not_applicable":
+            if not metric or metric.get("details", {}).get("availability") in {
+                "reference_not_applicable", "reference_error"
+            }:
                 continue
             totals[name] += metric["score"] if metric.get("success") else 0.0
             counts[name] += 1
@@ -210,7 +216,7 @@ def revised_metrics(old: dict, scorer, predicted: str, reference: str,
     for name, is_applicable in applicable.items():
         availability = result[name].get("details", {}).get("availability")
         if (is_applicable and not result[name].get("success")
-                and availability != "reference_not_applicable"):
+                and availability not in {"reference_not_applicable", "reference_error"}):
             error = result[name].get("error")
             result[name] = zero(name, name.removesuffix("_edit").replace("_TEDS", ""))
             result[name]["details"].update({
@@ -284,12 +290,13 @@ def main() -> None:
     scored = []
     with output.open("w", encoding="utf-8") as stream:
         for index, row in enumerate(logical, 1):
-            reference = source[row["track_id"]]["groundtruth_content"]
+            case = source[row["track_id"]]
+            reference = case["groundtruth_content"]
             artifact = args.evidence / row["artifact_path"]
             if file_sha256(artifact) != row["output_sha256"]:
                 raise ValueError(f"Artifact hash mismatch: {row['track_id']}")
-            metrics = (official_metrics(calculator, artifact.read_text(encoding="utf-8"), reference)
-                       if row["ok"] else {})
+            metrics = official_metrics(calculator, artifact.read_text(encoding="utf-8"), reference,
+                                       meta=case.get("meta", {}), ok=row["ok"])
             result = score_frozen_result(row, metrics)
             stream.write(json.dumps(result, ensure_ascii=False) + "\n")
             scored.append(result)

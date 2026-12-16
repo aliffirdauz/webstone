@@ -3,6 +3,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from harness.record_io import canonical_json_sha256
 from harness.web_fetch.webmainbench_correction import (
@@ -12,7 +13,9 @@ from harness.web_fetch.webmainbench_correction import (
     validate_correction_authority,
     validate_population_binding,
 )
-from harness.web_fetch.webmainbench_scoring import revised_metrics
+from harness.web_fetch.webmainbench_scoring import aggregate, main, official_metrics, revised_metrics
+from harness.web_fetch.benchmarks import ScoredOutput, WebMainBench
+from harness.record_io import file_sha256
 
 
 class FakeResult:
@@ -74,6 +77,58 @@ class FakeScorer:
 
 
 class WebMainBenchScoringCorrectionTests(unittest.TestCase):
+    def test_failed_call_diagnostic_body_is_never_scored_without_feature_metadata(self):
+        from unittest.mock import Mock
+        calculator = Mock()
+        calculator.calculate_all.return_value = {"text_edit": FakeResult(score=0.0)}
+        metrics = official_metrics(calculator, "failure diagnostic", "valid reference", ok=False)
+        self.assertEqual(calculator.calculate_all.call_args.kwargs["predicted_content"], "")
+        self.assertEqual(aggregate([{"metrics": metrics}])["denominators"]["text_edit"], 1)
+
+    def test_failed_calls_keep_valid_reference_population_in_cli_and_adapter(self):
+        scorer = FakeScorer()
+        scorer.metrics["formula_edit"].available = True
+        cases = [
+            {"track_id": "valid", "groundtruth_content": "$x^2$", "meta": {"equation": ["inline"]}},
+            {"track_id": "missing", "groundtruth_content": "Only prose", "meta": {"equation": ["inline"]}},
+        ]
+        original_calculate = scorer.metrics["formula_edit"].calculate
+        def formula(predicted, reference, **kwargs):
+            if "$" not in reference:
+                return FakeResult(success=False, availability="reference_error")
+            return original_calculate(predicted, reference, **kwargs)
+        scorer.metrics["formula_edit"].calculate = formula
+        for case in cases:
+            metrics = WebMainBench().score(case, ScoredOutput("ignored failure body", False, scorer))
+            self.assertIn("formula_edit", metrics)
+            self.assertEqual(aggregate([{"metrics": metrics}])["denominators"]["formula_edit"],
+                             int(case["track_id"] == "valid"))
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source.jsonl"
+            records = cases + [{"track_id": str(index), "groundtruth_content": "prose", "meta": {}}
+                               for index in range(543)]
+            source.write_text("".join(json.dumps(row) + "\n" for row in records), encoding="utf-8")
+            artifact = root / "failure.md"
+            artifact.write_text("ignored failure body", encoding="utf-8")
+            rows = [{"provider": "test", "track_id": case["track_id"], "ok": False,
+                     "elapsed_ms": 1, "attempt_id": case["track_id"], "artifact_path": artifact.name,
+                     "output_sha256": file_sha256(artifact), "meta": case["meta"]} for case in cases]
+            raw = "".join(json.dumps(row) + "\n" for row in rows)
+            (root / "results.jsonl").write_text(raw, encoding="utf-8")
+            args = ["score", "--evidence", str(root), "--dataset", str(source),
+                    "--expected-dataset-sha256", file_sha256(source), "--scorer-repo", str(root),
+                    "--expected-scorer-commit", "a" * 40, "--revision", "test"]
+            with patch("sys.argv", args), patch("harness.web_fetch.webmainbench_scoring.official_calculator", return_value=scorer):
+                main()
+            summary = json.loads((root / "score-summary-test.json").read_text(encoding="utf-8"))
+            self.assertEqual(summary["official_aggregate"]["denominators"]["formula_edit"], 1)
+            self.assertEqual(summary["official_aggregate"]["scores"]["formula_edit"], 0.0)
+            scored = [json.loads(line) for line in (root / "scored-results-test.jsonl").read_text(encoding="utf-8").splitlines()]
+            self.assertTrue(scored[0]["metrics"]["formula_edit"]["success"])
+            self.assertEqual(scored[1]["metrics"]["formula_edit"]["details"]["availability"], "reference_error")
+            self.assertEqual((root / "results.jsonl").read_text(encoding="utf-8"), raw)
+
     def test_failure_is_zero_inside_reference_population(self):
         old = {
             "table_edit": {"score": 0.8, "success": True, "details": {}},
@@ -109,6 +164,39 @@ class WebMainBenchScoringCorrectionTests(unittest.TestCase):
         self.assertTrue(result["table_TEDS"]["success"])
         self.assertEqual(result["table_TEDS"]["score"], 0.0)
         self.assertEqual(result["table_TEDS"]["details"]["prediction_source"], "metric_error")
+
+    def test_missing_reference_payload_is_unavailable_instead_of_provider_failure(self):
+        for name in ("code_edit", "formula_edit", "table_edit", "table_TEDS"):
+            with self.subTest(metric=name):
+                scorer = FakeScorer()
+                scorer.metrics[name].available = False
+                scorer.metrics[name].unavailable_kind = "reference_error"
+                metrics = revised_metrics(
+                    {}, scorer, "complete returned article", "reference without the declared feature",
+                    {"code": ["inline"], "table": ["data"], "equation": ["inline"]}, True,
+                )
+                self.assertFalse(metrics[name]["success"])
+                self.assertEqual(metrics[name]["details"]["availability"], "reference_error")
+                summary = aggregate([
+                    {"metrics": {name: {"score": 0.8, "success": True, "details": {}}}},
+                    {"metrics": metrics},
+                ])
+                self.assertEqual(summary["denominators"][name], 1)
+                self.assertEqual(summary["scores"][name], 0.8)
+
+    def test_missing_prediction_still_scores_zero_with_a_complete_reference(self):
+        scorer = FakeScorer()
+        scorer.metrics["formula_edit"].available = True
+        metrics = revised_metrics(
+            {}, scorer, "", "reference containing every declared feature",
+            {"code": ["inline"], "table": ["data"], "equation": ["inline"]}, False,
+        )
+        summary = aggregate([{"metrics": metrics}])
+        for name in ("code_edit", "formula_edit", "table_edit", "table_TEDS"):
+            with self.subTest(metric=name):
+                self.assertTrue(metrics[name]["success"])
+                self.assertEqual(summary["denominators"][name], 1)
+                self.assertEqual(summary["scores"][name], 0.0)
 
     def test_track_controls_are_paired_by_root_cause(self):
         document = json.loads(regression_registry_path().read_text(encoding="utf-8"))

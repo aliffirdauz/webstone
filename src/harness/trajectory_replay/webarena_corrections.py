@@ -21,6 +21,7 @@ from importlib.resources import files
 from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
+from urllib.parse import urlsplit
 
 from harness.distribution import repository_root
 from harness.record_io import canonical_json_sha256, file_sha256
@@ -813,7 +814,10 @@ def check_replay_assertions(
         if kind == "final_dom_form_state":
             expected = dict(assertion.get("fields") or {})
             actual = {selector: field_values.get(selector) for selector in expected}
-            passed = actual == expected and "/contact" in page_url
+            declared_url = re.sub(r"^__[A-Z_]+__", "", str(assertion.get("page_url") or ""))
+            expected_path = urlsplit(declared_url).path.rstrip("/")
+            actual_path = urlsplit(page_url).path.rstrip("/")
+            passed = actual == expected and bool(expected_path) and actual_path == expected_path
             results.append(
                 {
                     "kind": kind,

@@ -38,6 +38,32 @@
       "reference": "Abstract\n\n         wrapped article prose on one line\n         and another prose line.\n",
       "meta": {"code": []},
       "expected_success": false
+    },
+    {
+      "id": "missing-formula-reference-remains-unavailable",
+      "root_cause": "missing_reference_is_not_provider_failure",
+      "failure_mode": "false-positive",
+      "evaluation_stage": "revised_metrics",
+      "metric": "formula_edit",
+      "predicted": "The budget is $10 million.",
+      "reference": "The budget is \\$10 million.",
+      "meta": {"equation": ["inline"]},
+      "expected_success": false,
+      "expected_availability": "reference_error",
+      "expected_population": 0
+    },
+    {
+      "id": "missing-prediction-for-valid-formula-scores-zero",
+      "root_cause": "missing_reference_is_not_provider_failure",
+      "failure_mode": "false-negative",
+      "evaluation_stage": "revised_metrics",
+      "metric": "formula_edit",
+      "predicted": "No equation was returned.",
+      "reference": "$x^2 + y^2 = r^2$",
+      "meta": {"equation": ["inline"]},
+      "expected_success": true,
+      "expected_score": 0.0,
+      "expected_population": 1
     }
   ]
 }

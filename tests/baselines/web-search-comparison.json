@@ -255,7 +255,7 @@
     ],
     "tables": [
      [
-      "排除题库转载与评测记录后 | 数值",
+      "排除识别到的题库副本与评测记录后 | 数值",
       "短摘要／标题出现答案 | 0",
       "全部文字出现答案 | 0"
      ],
@@ -289,7 +289,7 @@
     ],
     "tables": [
      [
-      "排除题库转载与评测记录后 | 数值",
+      "排除识别到的题库副本与评测记录后 | 数值",
       "短摘要／标题出现答案 | 1",
       "全部文字出现答案 | 1"
      ],
@@ -429,7 +429,7 @@
     ],
     "tables": [
      [
-      "After excluding benchmark copies and evaluation records | Value",
+      "After excluding recognized benchmark copies and evaluation records | Value",
       "Answer in preview | 0",
       "Answer in all text | 0"
      ],
@@ -463,7 +463,7 @@
     ],
     "tables": [
      [
-      "After excluding benchmark copies and evaluation records | Value",
+      "After excluding recognized benchmark copies and evaluation records | Value",
       "Answer in preview | 1",
       "Answer in all text | 1"
      ],
@@ -784,33 +784,33 @@
    "dataset.html 18ae9271c119d90c5f1a",
    "details/fixture-0-deepseek-content-r0.html 9e71f44afa0baeec8c7a",
    "details/fixture-0-lexmount-r0.html 9dd4e8fdcdae7326fddd",
-   "details/fixture-1-deepseek-content-r0.html 2576bd68659f9082da59",
-   "details/fixture-1-lexmount-r0.html 032db40d2e110a502696",
+   "details/fixture-1-deepseek-content-r0.html 6ccd99fded9f6962602b",
+   "details/fixture-1-lexmount-r0.html 32185dbfb67a2c6c0206",
    "en/capabilities.html 23e20b8a43ff2380beef",
    "en/changes.html 165eee2639b1125c6b82",
    "en/dataset.html e21cd8d62700df2cf820",
    "en/details/fixture-0-deepseek-content-r0.html 8f8d4036b7228a5e65b9",
    "en/details/fixture-0-lexmount-r0.html 1ba3336bc94ffe524937",
-   "en/details/fixture-1-deepseek-content-r0.html d6224b76c41b947c61ba",
-   "en/details/fixture-1-lexmount-r0.html 387601e69a5b7888ab71",
+   "en/details/fixture-1-deepseek-content-r0.html 9732acf2e58da2252930",
+   "en/details/fixture-1-lexmount-r0.html b57f9c39ee4477fbd690",
    "en/index.html 6c86a0ea4e2963a30038",
    "en/performance.html e077a66b0ca2d97aa851",
-   "en/quality.html 590480ecf2bbc1bd1832",
+   "en/quality.html 8868912f2be15262f30d",
    "en/reproduce.html 0769432b4eeb55d301c1",
    "en/research.html a18a450e93ca0d3f69df",
-   "en/results.html 72129af5944e2b791c21",
+   "en/results.html e99a984c9883df75829f",
    "en/review.html 4496a5449b26109821f2",
    "factual-sensitivity.json 5fd971a6a56326346783",
    "index.html 0a7b72bddf4716e420d8",
    "manifest.json c0bf36cbf04dc4e6d37a",
    "performance.html 3c1ce1ee47b55dc0cad5",
-   "quality.html 5aedde93ea8f91310466",
+   "quality.html 64811934d7f53d1a8ebc",
    "query-catalog-license.txt 4787042ef9f5d9e353ed",
    "relevance-judgments.json d5aebdcfbb0693c85bd4",
    "report-languages.json d7b71009ed96dd4bf4fe",
    "reproduce.html 7300577c6f75aa41343b",
    "research.html 38db4e3b1b132594570a",
-   "results.html 5861abbd500e5dfa7075",
+   "results.html 05a0e0ae83707790091c",
    "review.html 6793f449211a1d73a5a7",
    "webstone-version.json 561aadb67df5738a512b"
   ]

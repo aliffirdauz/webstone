@@ -51,6 +51,25 @@ def test_factual_explanation_follows_the_installed_answer_policy(monkeypatch):
     assert "requires consecutive whole tokens" in factual_panel(profile, rows, False)
 
 
+@pytest.mark.parametrize("zh", [False, True])
+def test_factual_exclusions_describe_recognized_copies_without_blanket_filtering(zh):
+    from harness.web_search.benchmark_views import factual_panel
+
+    profile, rows = matrix()
+    profile["protocol"] = {"top_k": 5}
+    rows[3]["results"] = [{
+        "url": "https://huggingface.co/datasets/example/unrecognized-records",
+        "snippet": "Ada",
+    }]
+    before = comparison_data(profile, rows)
+    assert before["cases"][1]["outputs"]["a"]["answer"] is True
+    for html in (factual_panel(profile, rows, zh), render_comparison(profile, rows, zh)):
+        text = BeautifulSoup(html, "html.parser").get_text(" ").lower()
+        assert ("仍可能漏掉转载" if zh else "unrecognized copies can remain") in text
+        assert ("有版本记录的规则" if zh else "versioned rules") in text.lower()
+    assert comparison_data(profile, rows) == before
+
+
 def test_retrieval_report_defaults_factual_comparison_to_source_not_answer_text():
     from harness.web_search.report import render_result_comparison
     p, rows = matrix()

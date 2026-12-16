@@ -193,3 +193,43 @@ def test_discretionary_hyphens_do_not_change_quantities_or_remove_visible_signs(
 
     answer = '6.9 millimetres (acceptable range: anything between 6.83 and 6.97 millimetres)'
     assert match_reference_answer(answer, text) is expected
+
+
+@pytest.mark.parametrize(
+    "reference,text,expected",
+    [
+        ("Northbridge 2 - 1 Southbank", "HT Northbridge 2-1 Southbank", True),
+        ("Northbridge 2-1 Southbank", "FT Northbridge 2 - 1 Southbank", True),
+        ("Northbridge 2 - 1 Southbank", "Northbridge 2-2 Southbank", False),
+        ("Northbridge 2 - 1 Southbank", "Northbridge 2-1.5 Southbank", False),
+        ("Northbridge 2 - 1 Southbank", "Northbridge 2-1% Southbank", False),
+        ("-150", "The temperature was - 150 degrees.", True),
+        ("150", "The temperature was - 150 degrees.", False),
+        ("-150", "The interval was 100-150.", False),
+        ("1 150", "The expression was 1-150.", False),
+        ("1 150", "The expression was 1+150.", False),
+        ("1 + 150", "The expression was 1+150.", True),
+    ],
+)
+def test_signed_compound_spacing_preserves_values_through_public_scoring(
+    reference, text, expected
+):
+    from lexbench_websearch.scoring import evaluate, task_acceptance
+
+    case = {
+        "reference_answer": reference,
+        "answer_match_rule": "published-answers/2",
+    }
+    results = [{"url": "https://records.test/result", "snippet": text}]
+    metrics = evaluate(case, results)
+    assert bool(metrics["answer_in_preview_5"]) is expected
+    assert task_acceptance(case, {"results": results, "metrics": metrics}, cutoff=5) is expected
+
+
+def test_signed_compound_revision_has_paired_production_controls():
+    from harness.web_search.revisions import validate_revision_controls
+
+    validate_revision_controls({
+        "root_cause": "Sign spacing must preserve an explicitly declared numeric compound.",
+        "regression_ids": ["signed-compound-spacing"],
+    })

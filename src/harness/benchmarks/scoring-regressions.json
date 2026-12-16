@@ -88125,6 +88125,222 @@
       }
     },
     {
+      "id": "scoped-target-records-without-shell-pass",
+      "category": "acceptance-contract",
+      "root_cause": "excluded_shell_anchor_membership",
+      "failure_mode": "false-negative",
+      "case": {
+        "id": "scoped-target-links",
+        "url": "https://example.test/catalog",
+        "task_kind": "body",
+        "acceptance_contract": {
+          "version": 1,
+          "schema": "named_link",
+          "content_scope": "target_content",
+          "minimum_records": 2,
+          "hosts": [
+            "example.test"
+          ],
+          "entry_path": "/items/[^/]+",
+          "stable_text_anchors": [
+            {
+              "id": "target-heading",
+              "alternatives": [
+                "Measured comparison"
+              ],
+              "source_location": "main > header > h1"
+            }
+          ]
+        }
+      },
+      "artifact": "<main><header><h1>Measured comparison</h1></header><a href=\"https://example.test/items/alpha\">Alpha entry</a><a href=\"https://example.test/items/bravo\">Bravo entry</a></main>",
+      "ok": true,
+      "expected_task_pass": true,
+      "expected_metrics": {
+        "stable_task_pass": true
+      }
+    },
+    {
+      "id": "scoped-target-main-header-preserved",
+      "category": "acceptance-contract",
+      "root_cause": "excluded_shell_anchor_membership",
+      "failure_mode": "false-negative",
+      "case": {
+        "id": "scoped-target-links",
+        "url": "https://example.test/catalog",
+        "task_kind": "body",
+        "acceptance_contract": {
+          "version": 1,
+          "schema": "named_link",
+          "content_scope": "target_content",
+          "minimum_records": 2,
+          "hosts": [
+            "example.test"
+          ],
+          "entry_path": "/items/[^/]+",
+          "stable_text_anchors": [
+            {
+              "id": "target-heading",
+              "alternatives": [
+                "Measured comparison"
+              ],
+              "source_location": "main > header > h1"
+            }
+          ]
+        }
+      },
+      "artifact": "# Measured comparison\n\n[Alpha entry](https://example.test/items/alpha)\n[Bravo entry](https://example.test/items/bravo)",
+      "ok": true,
+      "expected_task_pass": true,
+      "expected_metrics": {
+        "stable_task_pass": true
+      }
+    },
+    {
+      "id": "scoped-target-heading-remains-required",
+      "category": "acceptance-contract",
+      "root_cause": "excluded_shell_anchor_membership",
+      "failure_mode": "false-positive",
+      "case": {
+        "id": "scoped-target-links",
+        "url": "https://example.test/catalog",
+        "task_kind": "body",
+        "acceptance_contract": {
+          "version": 1,
+          "schema": "named_link",
+          "content_scope": "target_content",
+          "minimum_records": 2,
+          "hosts": [
+            "example.test"
+          ],
+          "entry_path": "/items/[^/]+",
+          "stable_text_anchors": [
+            {
+              "id": "target-heading",
+              "alternatives": [
+                "Measured comparison"
+              ],
+              "source_location": "main > header > h1"
+            }
+          ]
+        }
+      },
+      "artifact": "<main><header><h1>Other title</h1></header><a href=\"https://example.test/items/alpha\">Alpha entry</a><a href=\"https://example.test/items/bravo\">Bravo entry</a></main>",
+      "ok": true,
+      "expected_task_pass": false,
+      "expected_metrics": {
+        "stable_task_pass": false
+      }
+    },
+    {
+      "id": "scoped-shell-cannot-replace-target-records",
+      "category": "acceptance-contract",
+      "root_cause": "excluded_shell_anchor_membership",
+      "failure_mode": "false-positive",
+      "case": {
+        "id": "scoped-target-links",
+        "url": "https://example.test/catalog",
+        "task_kind": "body",
+        "acceptance_contract": {
+          "version": 1,
+          "schema": "named_link",
+          "content_scope": "target_content",
+          "minimum_records": 2,
+          "hosts": [
+            "example.test"
+          ],
+          "entry_path": "/items/[^/]+",
+          "stable_text_anchors": [
+            {
+              "id": "target-heading",
+              "alternatives": [
+                "Measured comparison"
+              ],
+              "source_location": "main > header > h1"
+            }
+          ]
+        }
+      },
+      "artifact": "<main><header><h1>Measured comparison</h1></header></main><nav>Home Products</nav><footer>Privacy Contact</footer>",
+      "ok": true,
+      "expected_task_pass": false,
+      "expected_metrics": {
+        "stable_task_pass": false
+      }
+    },
+    {
+      "id": "scoped-short-source-body-without-shell-passes",
+      "category": "acceptance-contract",
+      "root_cause": "excluded_shell_anchor_membership",
+      "failure_mode": "false-negative",
+      "case": {
+        "id": "short-target-body",
+        "url": "https://example.test/autocomplete",
+        "task_kind": "body",
+        "ground_truth_main_content": "Alpha catalogue instructions. Bravo catalogue conclusion.",
+        "min_content_chars": 1,
+        "body_requirements": {
+          "version": 3,
+          "unit": "region_compact_hexagram_recall",
+          "minimum_coverage": 0.8,
+          "minimum_floor": 0.8,
+          "minimum_region_passes": 2,
+          "regions": [
+            {
+              "id": "opening",
+              "text": "Alpha catalogue instructions."
+            },
+            {
+              "id": "ending",
+              "text": "Bravo catalogue conclusion."
+            }
+          ]
+        }
+      },
+      "artifact": "Alpha catalogue instructions. Bravo catalogue conclusion.",
+      "ok": true,
+      "expected_task_pass": true,
+      "expected_metrics": {
+        "body_coverage_pass": true
+      }
+    },
+    {
+      "id": "scoped-shell-cannot-replace-short-source-body",
+      "category": "acceptance-contract",
+      "root_cause": "excluded_shell_anchor_membership",
+      "failure_mode": "false-positive",
+      "case": {
+        "id": "short-target-body",
+        "url": "https://example.test/autocomplete",
+        "task_kind": "body",
+        "ground_truth_main_content": "Alpha catalogue instructions. Bravo catalogue conclusion.",
+        "min_content_chars": 1,
+        "body_requirements": {
+          "version": 3,
+          "unit": "region_compact_hexagram_recall",
+          "minimum_coverage": 0.8,
+          "minimum_floor": 0.8,
+          "minimum_region_passes": 2,
+          "regions": [
+            {
+              "id": "opening",
+              "text": "Alpha catalogue instructions."
+            },
+            {
+              "id": "ending",
+              "text": "Bravo catalogue conclusion."
+            }
+          ]
+        }
+      },
+      "artifact": "Alpha catalogue instructions. Home Privacy Subscribe",
+      "ok": true,
+      "expected_task_pass": false,
+      "expected_metrics": {
+        "body_coverage_pass": false
+      }
+    },
+    {
       "id": "source-plan-label-current",
       "failure_mode": "false-negative",
       "category": "reference-evidence",
@@ -92101,6 +92317,206 @@
           {
             "url": "https://source.test/a",
             "citation_id": "1"
+          }
+        ],
+        "expected": true
+      }
+    ],
+    "signed-compound-spacing": [
+      {
+        "kind": "factual_dataset",
+        "case": {
+          "id": "compound-spacing",
+          "reference_answer": "Northbridge 2 - 1 Southbank",
+          "answer_match_rule": "published-answers/2",
+          "reference_urls": [
+            "https://records.test/result"
+          ]
+        },
+        "results": [
+          {
+            "url": "https://records.test/result",
+            "snippet": "HT Northbridge 2-1 Southbank"
+          }
+        ],
+        "expected": true
+      },
+      {
+        "kind": "factual_dataset",
+        "case": {
+          "id": "compound-spacing",
+          "reference_answer": "Northbridge 2-1 Southbank",
+          "answer_match_rule": "published-answers/2",
+          "reference_urls": [
+            "https://records.test/result"
+          ]
+        },
+        "results": [
+          {
+            "url": "https://records.test/result",
+            "snippet": "FT Northbridge 2 - 1 Southbank"
+          }
+        ],
+        "expected": true
+      },
+      {
+        "kind": "factual_dataset",
+        "case": {
+          "id": "compound-spacing",
+          "reference_answer": "Northbridge 2 - 1 Southbank",
+          "answer_match_rule": "published-answers/2",
+          "reference_urls": [
+            "https://records.test/result"
+          ]
+        },
+        "results": [
+          {
+            "url": "https://records.test/result",
+            "snippet": "Northbridge 2-2 Southbank"
+          }
+        ],
+        "expected": false
+      },
+      {
+        "kind": "factual_dataset",
+        "case": {
+          "id": "compound-spacing",
+          "reference_answer": "Northbridge 2 - 1 Southbank",
+          "answer_match_rule": "published-answers/2",
+          "reference_urls": [
+            "https://records.test/result"
+          ]
+        },
+        "results": [
+          {
+            "url": "https://records.test/result",
+            "snippet": "Northbridge 2-1.5 Southbank"
+          }
+        ],
+        "expected": false
+      },
+      {
+        "kind": "factual_dataset",
+        "case": {
+          "id": "compound-spacing",
+          "reference_answer": "Northbridge 2 - 1 Southbank",
+          "answer_match_rule": "published-answers/2",
+          "reference_urls": [
+            "https://records.test/result"
+          ]
+        },
+        "results": [
+          {
+            "url": "https://records.test/result",
+            "snippet": "Northbridge 2-1% Southbank"
+          }
+        ],
+        "expected": false
+      },
+      {
+        "kind": "factual_dataset",
+        "case": {
+          "id": "compound-spacing",
+          "reference_answer": "-150",
+          "answer_match_rule": "published-answers/2",
+          "reference_urls": [
+            "https://records.test/result"
+          ]
+        },
+        "results": [
+          {
+            "url": "https://records.test/result",
+            "snippet": "The temperature was - 150 degrees."
+          }
+        ],
+        "expected": true
+      },
+      {
+        "kind": "factual_dataset",
+        "case": {
+          "id": "compound-spacing",
+          "reference_answer": "150",
+          "answer_match_rule": "published-answers/2",
+          "reference_urls": [
+            "https://records.test/result"
+          ]
+        },
+        "results": [
+          {
+            "url": "https://records.test/result",
+            "snippet": "The temperature was - 150 degrees."
+          }
+        ],
+        "expected": false
+      },
+      {
+        "kind": "factual_dataset",
+        "case": {
+          "id": "compound-spacing",
+          "reference_answer": "-150",
+          "answer_match_rule": "published-answers/2",
+          "reference_urls": [
+            "https://records.test/result"
+          ]
+        },
+        "results": [
+          {
+            "url": "https://records.test/result",
+            "snippet": "The interval was 100-150."
+          }
+        ],
+        "expected": false
+      },
+      {
+        "kind": "factual_dataset",
+        "case": {
+          "id": "compound-spacing",
+          "reference_answer": "1 150",
+          "answer_match_rule": "published-answers/2",
+          "reference_urls": [
+            "https://records.test/result"
+          ]
+        },
+        "results": [
+          {
+            "url": "https://records.test/result",
+            "snippet": "The expression was 1-150."
+          }
+        ],
+        "expected": false
+      },
+      {
+        "kind": "factual_dataset",
+        "case": {
+          "id": "compound-spacing",
+          "reference_answer": "1 150",
+          "answer_match_rule": "published-answers/2",
+          "reference_urls": [
+            "https://records.test/result"
+          ]
+        },
+        "results": [
+          {
+            "url": "https://records.test/result",
+            "snippet": "The expression was 1+150."
+          }
+        ],
+        "expected": false
+      },
+      {
+        "kind": "factual_dataset",
+        "case": {
+          "id": "compound-spacing",
+          "reference_answer": "1 + 150",
+          "answer_match_rule": "published-answers/2",
+          "reference_urls": [
+            "https://records.test/result"
+          ]
+        },
+        "results": [
+          {
+            "url": "https://records.test/result",
+            "snippet": "The expression was 1+150."
           }
         ],
         "expected": true

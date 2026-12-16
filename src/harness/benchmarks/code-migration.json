@@ -4493,7 +4493,7 @@
         },
         "answer_rules.py": {
           "before_sha256": "465bb1bbbfc177a9570d44c32b1c0c03120456c119312c2ab09db9046bc34852",
-          "after_sha256": "c317d76bdcba978460a2c38346d60a90d9b1b096aeafadac109de4261c231e4a"
+          "after_sha256": "519cae82a9ae212add32fd01b07550aa637cd62db4c8ee3b08ab05b293efffdd"
         }
       },
       "corrections": [
@@ -4642,6 +4642,18 @@
           "tests": [
             "tests/benchmarks/websearch/test_simpleqa.py",
             "tests/benchmarks/websearch/test_answer_rules.py"
+          ]
+        },
+        {
+          "modules": [
+            "answer_rules.py"
+          ],
+          "root_cause": "Whitespace around a signed value changed its identity inside an explicitly declared numeric compound. Normalize sign spacing while preserving standalone signs, quantity modifiers and reference compound boundaries.",
+          "tests": [
+            "tests/benchmarks/websearch/test_answer_rules.py::test_signed_compound_spacing_preserves_values_through_public_scoring"
+          ],
+          "regression_ids": [
+            "signed-compound-spacing"
           ]
         }
       ]

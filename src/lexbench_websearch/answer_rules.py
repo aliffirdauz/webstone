@@ -11,7 +11,7 @@ from decimal import Decimal
 # Frozen input policy and algorithm receipt have separate version identities.
 POLICY_NAME = "published-answers/2"
 RULE_VERSION = "reference-answer-evidence/3"
-NUMBER = r"(?:\+\s*|-)?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?"
+NUMBER = r"(?:[+-]\s*)?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?"
 _OPERATOR_TRANSLATION = str.maketrans(
     {"−": "-", "⁄": "/", "∕": "/", "⋅": "·", "∙": "·"}
 )
@@ -77,8 +77,13 @@ def _phrase(text, phrase, *, at_end=False):
             str(_decimal(modifier[1]).normalize()) + modifier[2] if modifier else value
         )
 
-    def attachment(value, match):
+    def attachment(value, match, *, compound=False):
         prefix = value[match.start() - 1] if match.start() else ""
+        # A compact score/expression may join its signed second value to the
+        # first. Permit that layout only inside the same reference compound;
+        # an isolated negative answer must not match the end of a range.
+        if compound and match.group().startswith(("+", "-")) and prefix.isdigit():
+            return ""
         return _leading_operator(value, match.start()) or (
             prefix if re.fullmatch(r"[\w.,+\-]", prefix) else ""
         )
@@ -90,6 +95,10 @@ def _phrase(text, phrase, *, at_end=False):
         for j, match in enumerate(reference_matches)
         if re.fullmatch(NUMBER + r"(?:\s*[%‰])?", match.group())
     ]
+    signed_compounds = {
+        j for j in numeric
+        if j - 1 in numeric and reference_matches[j].group().startswith(("+", "-"))
+    }
     matches = list(re.finditer(pattern, normalized))
     actual = [token(m.group()) for m in matches]
     wanted = [token(m.group()) for m in reference_matches]
@@ -104,8 +113,10 @@ def _phrase(text, phrase, *, at_end=False):
         if numeric:
             # Check every number, preserving attachments explicitly in the reference.
             if any(
-                attachment(normalized, matches[i + j])
-                not in ("", attachment(reference, reference_matches[j]))
+                attachment(normalized, matches[i + j], compound=j in signed_compounds)
+                not in (
+                    "", attachment(reference, reference_matches[j], compound=j in signed_compounds)
+                )
                 for j in numeric
             ):
                 continue

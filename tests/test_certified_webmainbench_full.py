@@ -187,7 +187,7 @@ def test_scored_cohort_keeps_exact_measured_results_and_scorer_source(tmp_path, 
         })
 
 
-def test_aggregate_keeps_applicable_metric_errors_in_the_denominator():
+def test_aggregate_excludes_unavailable_references_and_counts_execution_errors():
     rows = [
         {"metrics": {"code_edit": {"score": 0.8, "success": True, "details": {}}}},
         {"metrics": {"code_edit": {
@@ -204,5 +204,13 @@ def test_aggregate_keeps_applicable_metric_errors_in_the_denominator():
 
     result = aggregate(rows)
 
-    assert result["denominators"]["code_edit"] == 2
-    assert result["scores"]["code_edit"] == 0.4
+    assert result["denominators"]["code_edit"] == 1
+    assert result["scores"]["code_edit"] == 0.8
+
+    rows.append({"metrics": {"code_edit": {
+        "score": 0.0, "success": False,
+        "details": {"availability": "metric_error"},
+    }}})
+    with_execution_error = aggregate(rows)
+    assert with_execution_error["denominators"]["code_edit"] == 2
+    assert with_execution_error["scores"]["code_edit"] == 0.4

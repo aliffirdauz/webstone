@@ -45,10 +45,11 @@ def command(tmp_path, monkeypatch):
     metric = SimpleNamespace(score=1.0, success=True, details={})
     def calculator(repo, cache, commit):
         calls.append(('scorer', commit))
-        def calculate(**kwargs):
-            calls.append(('reference', kwargs['groundtruth_content']))
-            return {'text_edit': metric}
-        return SimpleNamespace(calculate_all=calculate)
+        def calculate(predicted, reference, **kwargs):
+            calls.append(('reference', reference))
+            return metric
+        return SimpleNamespace(metrics={name: SimpleNamespace(calculate=calculate)
+            for name in scoring.CORE_METRICS})
     monkeypatch.setattr(scoring, 'official_calculator', calculator)
     def run(recorded_sha=selected_sha, recorded_commit=current_commit, extra=(), manifest=True):
         if manifest:
