@@ -247,6 +247,22 @@ def _build(source: Path, destination: Path, archive: Path, *, webmainbench: bool
                               webmainbench=webmainbench, raw_blocks=raw_blocks, defer_archive=defer_archive)
 
 
+def _namespace_frozen_evidence(name, text, source_names, prefixes):
+    """Point lazy evidence in a frozen nested report at that report's copied tree."""
+    prefix = next((value for value in prefixes if name.startswith(value + "/")), None)
+    if prefix is None:
+        return text
+
+    def replace(match):
+        value = html.unescape(match.group(1))
+        target = prefix + "/" + value
+        if value.startswith(prefix + "/") or target not in source_names:
+            return match.group(0)
+        return 'data-file="' + html.escape(target, quote=True) + '"'
+
+    return re.sub(r'data-file="([^"]+)"', replace, text)
+
+
 def _build_content(source, destination, archive, *, webmainbench, raw_blocks, defer_archive=False):
     original_destination = destination
     destination.mkdir(parents=True, exist_ok=True)
@@ -262,6 +278,9 @@ def _build_content(source, destination, archive, *, webmainbench, raw_blocks, de
     footprint_projections = []
     source_paths = sorted(path for path in source.rglob("*") if path.is_file())
     source_names = {path.relative_to(source).as_posix() for path in source_paths}
+    matrix_path = source / "matrix.json"
+    matrix = json.loads(matrix_path.read_text(encoding="utf-8")) if matrix_path.is_file() else {}
+    frozen_prefixes = matrix.get("frozen_source_prefixes", [])
     if "publication-privacy.json" in source_names:
         raise ValueError("Publication source contains a reserved generated file: publication-privacy.json")
     source_file_count = sum(path.name != ".generated-report" for path in source_paths)
@@ -302,6 +321,7 @@ def _build_content(source, destination, archive, *, webmainbench, raw_blocks, de
                 redaction["scored_output"] = True
         if path.suffix == ".html":
             text = data.decode()
+            text = _namespace_frozen_evidence(name, text, source_names, frozen_prefixes)
             original_html = text
             if diagnostic:
                 base = re.search(r'<base href="([^"]+)">', text)

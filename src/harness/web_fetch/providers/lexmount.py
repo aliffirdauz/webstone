@@ -25,6 +25,7 @@ _ENGINES = {
 
 class LexmountProvider(Provider):
     capability_flags = frozenset({'malformed_envelope_is_evidence'})
+    service_version_headers = ('x-setaria-version',)
 
     def normalize_native_http_body(self, body, case):
         if 'url' in body or 'urls' in body:
@@ -36,13 +37,27 @@ class LexmountProvider(Provider):
             return True
         return False
     native_configuration_fields = Provider.native_configuration_fields + (
-        'engine', 'trace_include_steps')
+        'engine', 'trace_include_steps', 'output_format')
+
+    def configure_output(self, extract):
+        output_format = self.config.get('output_format')
+        if output_format is None:
+            return
+        if output_format != 'markdown':
+            raise ValueError('Lexmount output_format must be markdown')
+        # The current API names this request field ``extract.format`` and
+        # returns the formatted document directly in the top-level ``result``.
+        extract['format'] = output_format
 
     @staticmethod
     def native_answer_selection(selection):
         """Pre-call answer selection; part of the frozen policy identity."""
         payload = selection.payload
         policy_version = selection.policy_version
+        if isinstance(payload.get('result'), str):
+            return {'schema_version': 2, 'content_pointer': ['result'],
+                    'answer_format': 'markdown', 'content_format': 'text',
+                    'optional_content': True, 'result_fields': {}, 'answer_fields': {}}
         result = json_object(payload.get('result'))
         extra = json_object(result.get('extra'))
         text_scalar = {'format': 'text_or_text_list'} if policy_version >= 7 else {}
@@ -106,7 +121,7 @@ class LexmountProvider(Provider):
 
     def native_route(self, case):
         return NativeRoute('http', '/v1/extract',
-                           ('result.main_text', 'result.final_url', 'result.url',
+                           ('result', 'result.main_text', 'result.final_url', 'result.url',
                             'result.title', 'result.links', 'result.images', 'result.extra.dom_summary',
                             'result.extra.reviews', 'result.author', 'result.publish_time', 'result.extra'))
 
@@ -119,6 +134,7 @@ class LexmountProvider(Provider):
             raise ValueError('Lexmount trace_include_steps must be boolean')
         body = {'extract': {'url': encode_http_target_url(case.url),
                             'options': {'engine_preference': engine}}}
+        self.configure_output(body['extract'])
         if trace:
             body['trace'] = {'include_steps': True}
         return (str(self.config.get('base_url', 'https://api.lexmount.com')).rstrip('/') + '/v1/extract',
@@ -217,6 +233,7 @@ class LexmountProvider(Provider):
             # ``options`` is part of the nested extract request.  ``extract.engine``
             # is not a server field and silently forfeits explicit route selection.
             extract["options"] = {"engine_preference": engine}
+        self.configure_output(extract)
         if not self._native_mode:
             endpoint = f"{base_url}/v1/extract"
             arguments = dict(method="POST", timeout=inner_timeout_budget(timeout),
@@ -233,16 +250,18 @@ class LexmountProvider(Provider):
         # A non-JSON body (for example a proxy's HTML 502) has no declared answer.
         parsed = isinstance(payload, dict)
         payload = payload if parsed else {}
-        result = payload.get("result")
-        result = result if isinstance(result, dict) else {}
+        returned_result = payload.get("result")
+        result = returned_result if isinstance(returned_result, dict) else {}
         metadata = payload.get("metadata")
         metadata = metadata if isinstance(metadata, dict) else {}
-        ok = 200 <= response.status < 300 and bool(result)
+        ok = (200 <= response.status < 300
+              and isinstance(returned_result, (dict, str)) and bool(returned_result))
         main_text = result.get("main_text")
         # The API envelope is call evidence, not page content.  Falling back to
         # response JSON here can turn an empty extraction or an error message
         # into apparent answer text in the shared scorer.
-        content = main_text if isinstance(main_text, str) else ""
+        content = (returned_result if isinstance(returned_result, str)
+                   else main_text if isinstance(main_text, str) else "")
         error = payload.get("error")
         error = error if isinstance(error, dict) else {}
         message = error.get("message") or payload.get("message")
@@ -260,6 +279,7 @@ class LexmountProvider(Provider):
             error_type=None if ok else ("authentication" if response.status == 401 else "api_error"),
             error_message=None if ok else (message or f"HTTP {response.status}"),
             metadata={
+                **self.service_version_metadata(response),
                 **({"_raw_response_b64": base64.b64encode(response.body).decode('ascii'),
                     "raw_response_sha256": hashlib.sha256(response.body).hexdigest(),
                     "raw_response_bytes": len(response.body),
@@ -275,6 +295,7 @@ class LexmountProvider(Provider):
                     if isinstance(extract.get("options"), dict)
                     else None
                 ),
+                "requested_output_format": extract.get("format"),
                 "engine": result.get("engine"),
                 "upstream_status": result.get("status_code") or error.get("upstream_status_code"),
                 "fetch_error_code": error.get("code"),

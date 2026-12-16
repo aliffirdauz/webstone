@@ -280,6 +280,8 @@ def test_saved_pricing_is_source_bound_covers_participants_and_renders_only_the_
     assert 'id="interface-method"' in page
     assert 'id="interface-firecrawl"' not in page
     assert '未绑定价格资料' not in page
+    home = (output/'index.html').read_text(encoding='utf-8')
+    assert '参考价格' in home and price['comparison'] in home
     price_path = output/'report-assets/provider-pricing.json'
     assert price_path.read_bytes() == (tmp_path/'pricing.json').read_bytes()
     audit_path = output/'saved-matrix-audit.json'
@@ -372,7 +374,9 @@ def test_changed_final_public_answer_requires_current_scoring_version(tmp_path):
         _record_public_views(source, record, case)
 
 
-@pytest.mark.parametrize('mode', ['unchanged', 'changed', 'language_invariant', 'language_ambiguous', 'tampered'])
+@pytest.mark.parametrize('mode', [
+    'unchanged', 'no_stderr', 'changed', 'language_invariant', 'language_ambiguous', 'tampered',
+])
 def test_native_retry_public_views_require_bound_verdict_invariant_inputs(tmp_path, mode):
     from harness.web_fetch.native_projection import native_projection_policy, native_projection_source
     from harness.web_fetch.report_saved_matrix import _record_public_views
@@ -408,14 +412,16 @@ def test_native_retry_public_views_require_bound_verdict_invariant_inputs(tmp_pa
         binding['path'] = Path(binding['path']).relative_to(source).as_posix()
     call = {'artifact_path':'artifacts/early.txt','content_sha256':digest,
         'artifact_paths':['artifacts/early.txt'],'artifact_sha256':{'artifacts/early.txt':digest},
-        'elapsed_ms':1,'task_pass':False,'ok':True,'status_code':None,'private_artifacts':[raw,events],
+        'elapsed_ms':1,'task_pass':False,'ok':True,
+        'status_code':200 if mode == 'no_stderr' else None,
+        'private_artifacts':[raw] if mode == 'no_stderr' else [raw,events],
         'call_log':log,'native_route_receipt':{'answer_selection_policy':policy,
             'answer_fields':['markdown','title','url'],
             'requests':[{'signature':{'interface':'fetch'}}]}}
     record['provider_metadata']['retry'] = {'attempts':[call]}
     if mode == 'tampered':
         (source/raw['path']).write_bytes(b'altered response')
-    if mode in {'unchanged', 'language_invariant'}:
+    if mode in {'unchanged', 'no_stderr', 'language_invariant'}:
         views = _record_public_views(source,record,case)
         assert secret.encode() not in next(public for binding,public,_ in views if binding['path']==call['artifact_path'])
     else:

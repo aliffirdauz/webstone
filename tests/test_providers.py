@@ -154,7 +154,7 @@ class ProviderTest(unittest.TestCase):
         mock_request.return_value = HttpResponse(
             200,
             "u",
-            {},
+            {"x-setaria-version": "build-20261202"},
             b'{"result":{"main_text":"Example","engine":"lightmount_dcl"}}',
         )
 
@@ -171,6 +171,10 @@ class ProviderTest(unittest.TestCase):
             }
         })
         self.assertNotIn("engine", mock_request.call_args.kwargs["json_body"]["extract"])
+        self.assertEqual(result.metadata["reported_version"], "build-20261202")
+        self.assertEqual(result.metadata["service_version_headers"], {
+            "x-setaria-version": "build-20261202",
+        })
 
     @patch("harness.web_fetch.providers.lexmount.request")
     def test_lexmount_never_uses_api_envelope_as_page_content(self, mock_request) -> None:

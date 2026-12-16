@@ -1829,7 +1829,7 @@ def home_charts(records,cases, *, ctx):
   first_label=t('request_success', 'Request success'),second_label=t('task_pass', 'Task pass'))
  return '<div class="wrap">'+charts.charts(ranked,gap)+'</div>'
 
-def overall_ranking(records,cases,audit=None,*,diagnostic=False,call_budget_seconds=None,combined=True,passing_latency=False,passing_detail=True, ctx):
+def overall_ranking(records,cases,audit=None,*,diagnostic=False,call_budget_seconds=None,combined=True,passing_latency=False,passing_detail=True,ranking_prices=None, ctx):
  records,cases=comparison_population(records,cases)
  has_unknown=any(not measured(r,cases[r["case_id"]], ctx=ctx) for r in records)
  has_not_called=any(r.get('report_invocation_status') == 'adapter_rejected' for r in records)
@@ -1856,12 +1856,16 @@ def overall_ranking(records,cases,audit=None,*,diagnostic=False,call_budget_seco
   values+=cell(ms(mean_time),mean_time)
   values+=cell(ms(percentile(times,.5)),percentile(times,.5))
   values+=cell(ms(percentile(times,.95)),percentile(times,.95))
+  if ranking_prices is not None:
+   price,english=ranking_prices.get(name,('—',None))
+   values+=cell(model_text(price,english))
   if audit:values+=review_cell(audit,rs)
   rows.append((passed/n if n else -1,name,('',values)))
  rows=[row for _,_,row in sorted(rows,key=lambda x:(-x[0],x[1]) if combined else (x[1],))]
  tracks=active_tracks(cases, ctx=ctx)
  timing_heads=saved_matrix_text('passing_final_call_headers' if passing_latency else 'final_call_timing_headers')
  heads=[(t('report_method_22b9f0', 'Method')),(t('report_request_success_rate_413aeb', 'Request success rate'))]+([(t('report_overall_task_pass_rate_71785d', 'Overall task pass rate'))] if combined else [])+([(t('report_undecidable_including_uncalled_273298', 'Undecidable (including uncalled)')) if has_not_called else (t('report_undecidable_4c6165', 'Undecidable'))] if has_unknown else [])+[esc(label) if ctx.suites else label for _,label in tracks]+timing_heads
+ if ranking_prices is not None:heads+=[saved_matrix_text('extension_price_column')]
  if audit:heads+=[(t('report_review_coverage_9466e9', 'Review coverage'))]
  case_count=len(cases);track_count=len(tracks);track_label=track_count_label(track_count)
  published_basis=published_ranking_basis(case_count,track_count)
@@ -1886,7 +1890,8 @@ def overall_ranking(records,cases,audit=None,*,diagnostic=False,call_budget_seco
  # Mixed outcomes make all-call timing observational: a quicker failure is
  # not a better delivery. Successful-call comparisons have their own owner.
  if passing_latency or (records and all(succeeded(r,cases[r['case_id']], ctx=ctx) for r in records)):
-  directions.update({i:('final_call_latency_'+str(i),'min') for i in range(len(heads)-len(timing_heads)-int(bool(audit)),len(heads)-int(bool(audit)))})
+  trailing=int(bool(audit))+int(ranking_prices is not None)
+  directions.update({i:('final_call_latency_'+str(i),'min') for i in range(len(heads)-len(timing_heads)-trailing,len(heads)-trailing)})
  eligible,rank_note=ranking_readiness(records,cases, ctx=ctx)
  ranked=combined and not diagnostic and eligible
  if ranked:rows=comparative_rows(rows,directions, ctx=ctx)
@@ -2099,6 +2104,24 @@ def _write_uncalled_participants(out,model, *, ctx):
          local_audit_banner(model.dataset)+hero(esc(participant.label),'', ctx=ctx)+saved_matrix_scope_section(model.dataset.get('saved_matrix_scope') or {}, ctx=ctx),root_links=True, ctx=ctx)
 
 
+def _bound_ranking_prices(out):
+ """Expose already-bound pricing in the overall table; never invent a quote."""
+ source=out/'report-assets/provider-pricing.json'
+ if not source.is_file():return None
+ data=json.loads(source.read_text(encoding='utf-8'))
+ translations=data.get('translations',{})
+ if not isinstance(translations,dict):raise ValueError('Pricing translations must be an object')
+ prices={}
+ for item in data.get('providers',[]):
+  value=item.get('comparison')
+  if isinstance(item.get('id'),str) and isinstance(value,str) and value.strip():
+   english=translations.get(value)
+   if english is not None and not isinstance(english,str):
+    raise ValueError('Pricing translations must map text to text')
+   prices[item['id']]=(value,english)
+ return prices
+
+
 @with_measured_method_labels
 def _render_model(out,dataset,records,manifests,*,model,scope):
  ctx=model_render_context(model,methods=scope,descriptive_ranks=dataset.get('comparison',{}).get('presentation',{}).get('descriptive_comparison',False))
@@ -2214,7 +2237,7 @@ def _render_model(out,dataset,records,manifests,*,model,scope):
  if not combined:overall_title=(t('report_task_results_b4e30d', 'Task results'))
  budgets={m['timeout_seconds'] for m in manifests if m.get('timeout_seconds') is not None}
  if combined and not diagnostic:home+=home_charts(records,cases,ctx=ctx)
- home+=section(overall_title,overall_ranking(records,cases,audit,diagnostic=diagnostic,call_budget_seconds=next(iter(budgets)) if len(budgets)==1 else None,combined=combined,passing_detail=not bool(dataset.get('saved_matrix_scope')), ctx=ctx),'overall-ranking')
+ home+=section(overall_title,overall_ranking(records,cases,audit,diagnostic=diagnostic,call_budget_seconds=next(iter(budgets)) if len(budgets)==1 else None,combined=combined,passing_detail=not bool(dataset.get('saved_matrix_scope')),ranking_prices=_bound_ranking_prices(out), ctx=ctx),'overall-ranking')
  home+=token_usage_comparison(records, ctx=ctx)
  home+=input_suite_comparison(dataset,cases,records, ctx=ctx)
  if diagnostic and not score_audit:

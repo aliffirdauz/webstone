@@ -68,6 +68,7 @@ def test_frozen_public_composition_reuses_full_renderer_with_selected_labels(tmp
     path, entries = reports(tmp_path, families=True, public=True, undecidable=True)
     spec = json.loads(path.read_text(encoding="utf-8"))
     spec.update(scope_notes='external', ranking='saved_task_pass_rate',
+                provider_labels={'method-0': 'Method zero', 'method-1': 'Method one'},
                 report_families=[{'id': 'web', 'label': 'Web content'}])
     write(path, spec)
     root = build_saved_matrix(path, tmp_path/'joined').parent
@@ -80,6 +81,7 @@ def test_frozen_public_composition_reuses_full_renderer_with_selected_labels(tmp
     assert len(soup.select('#ranking-overall tbody tr')) == 2
     assert not soup.select('#ranking-overall [data-rank]')
     assert 'Web content' in soup.get_text()
+    assert 'Method zero' in soup.get_text() and 'Method one' in soup.get_text()
     assert not soup.select('[data-evidence-state], #overview .callout')
     assert '仅供诊断' not in soup.select_one('#overview').get_text()
     for row, entry in zip(model['rows'], entries, strict=True):
@@ -107,6 +109,16 @@ def test_frozen_view_flag_cannot_replace_source_admission(tmp_path):
     write(root/'saved-matrix-audit.json', audit)
     with pytest.raises(ValueError, match='bound saved composition'):
         check_saved_matrix(root)
+
+
+@pytest.mark.parametrize('labels', [{'missing': 'Unknown'}, {'method-0': ''}])
+def test_composition_rejects_invalid_provider_labels(tmp_path, labels):
+    path, _ = reports(tmp_path)
+    spec = json.loads(path.read_text(encoding='utf-8'))
+    spec['provider_labels'] = labels
+    write(path, spec)
+    with pytest.raises(ValueError, match='provider labels'):
+        build_saved_matrix(path, tmp_path/'joined')
 
 
 @pytest.fixture(scope='module')
@@ -712,6 +724,38 @@ def test_extension_audit_keeps_method_links_in_unranked_tables(tmp_path, unranke
     rows = result.select('#ranking-overall tbody tr')
     assert [r.a['href'] for r in rows] == ['providers/base.html', 'additional/providers/extra.html']
     assert [c.get_text() for c in rows[1].find_all('td')][4:6] == ['44', '33']
+
+
+def test_extension_audit_aligns_optional_price_column(tmp_path):
+    import re
+
+    from bs4 import BeautifulSoup
+    from harness.web_fetch.report import table as render_table
+    from harness.web_fetch.report_saved_composition import _extended_home
+    output, _, _, _ = _published_extension(tmp_path, reviewed=[True, False])
+    base = BeautifulSoup((tmp_path/'base/index.html').read_text(encoding='utf-8'), 'html.parser')
+    extra = BeautifulSoup((tmp_path/'extra/index.html').read_text(encoding='utf-8'), 'html.parser')
+    table = extra.select_one('#ranking-overall')
+    rendered = BeautifulSoup(render_table(['方法', '参考价格'], [('', '<td>方法</td><td>$1</td>')],
+        'price-fixture', sortable=True, include_index=False), 'html.parser')
+    heading = rendered.select('thead th')[-1]
+    table.thead.tr.append(heading)
+    for row in table.tbody.find_all('tr', recursive=False):
+        cell = extra.new_tag('td', attrs={'data-sort': '-1'})
+        cell.string = '$0.39–$0.51/千次'
+        row.append(cell)
+    result = BeautifulSoup(_extended_home(str(base), str(extra),
+        json.loads((output/'matrix.json').read_bytes()),
+        json.loads((output/'additional/matrix.json').read_bytes()),
+        json.loads((output/'extension-methods.json').read_bytes()),
+        'Different scoring editions.'), 'html.parser')
+    rows = result.select('#ranking-overall tbody tr')
+    headers = [re.sub(r'\s*[↕↑↓]\s*$', '', cell.get_text(' ', strip=True))
+               for cell in result.select('#ranking-overall thead th')]
+    assert headers[-2:] == ['参考价格', '审查结果']
+    assert [[cell.get_text(strip=True) for cell in row.find_all('td')[-2:]] for row in rows] == [
+        ['未记录', 'Reviewed'], ['$0.39–$0.51/千次', '未记录'],
+    ]
 
 
 def test_extension_audit_shows_escaped_comparison_note(tmp_path):
