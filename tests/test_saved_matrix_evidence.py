@@ -2315,3 +2315,21 @@ def test_plain_matrix_rejects_forged_frozen_source_exceptions(report, field, val
     finally:
         matrix.write_bytes(original)
         audit_path.write_bytes(original_audit)
+
+
+def test_public_native_stderr_preserves_source_and_measurements(tmp_path):
+    spec, source, record, _ = fixture(tmp_path)
+    spec['public_evidence_views'] = True
+    record['provider_metadata']['stderr'] = 'Native warning at /Users/fixture/cache/worker.py'
+    raw = (json.dumps(record) + '\n').encode()
+    (source/'results.jsonl').write_bytes(raw)
+    spec['sources'][0]['results']['sha256'] = hashlib.sha256(raw).hexdigest()
+    output = build(tmp_path, spec).parent
+    assert check_saved_matrix(output, spec_path=tmp_path/'spec.json')['valid']
+    assert (source/'results.jsonl').read_bytes() == raw
+    public = json.loads((output/'evidence/first/method/same/record.json').read_bytes())
+    assert '/Users/fixture' not in public['provider_metadata']['stderr']
+    assert 'Native warning' in public['provider_metadata']['stderr']
+    assert public['metrics'] == record['metrics']
+    assert public['elapsed_ms'] == record['elapsed_ms']
+    assert public['artifact_path'] == record['artifact_path']
