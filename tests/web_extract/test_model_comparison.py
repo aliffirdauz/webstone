@@ -693,3 +693,17 @@ def test_interrupt_during_load_resumes_the_unsent_generation(tmp_path, phase):
         assert all(read_json(p)["response"]["success"] for p in (output / "calls").glob("*.json"))
         assert collect(path, output, phase=phase)["new_calls"] == 0
         assert len([c for c in calls if "messages" in c]) == generations + 1
+
+
+def test_deadline_before_headers_stops_admission_without_authorizing_retry(monkeypatch):
+    from harness.web_extract import model_comparison as models
+
+    def timeout(*args, **kwargs):
+        raise TimeoutError("Deadline exceeded")
+
+    monkeypatch.setattr(models, "stream_call", timeout)
+    response = models._execute(({}, {}, 1))
+    assert response["elapsed_seconds"] >= 0
+    assert models.transport_interrupted(response)
+    assert not models.repairable_transport_failure(response)
+    assert not models.transport_interrupted({**response, "http_status": 200})

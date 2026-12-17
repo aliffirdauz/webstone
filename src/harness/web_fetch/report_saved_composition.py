@@ -88,21 +88,35 @@ def _extended_home(base, addition, base_model, added_model, overview, note, *, r
         target['data-row-index'] = 'false'
         target.thead.tr.find(['th', 'td']).string = _text('extension_index')
         if identifier == 'ranking-overall':
-            target_headers = target.thead.tr.find_all('th', recursive=False)
+            price_labels = {_text('extension_price_column'), '参考价格', 'Price', 'Reference price'}
+            def optional_kind(header, price_labels=price_labels):
+                label = re.sub(r'\s*[↕↑↓]\s*$', '', header.get_text(' ', strip=True))
+                if label in price_labels:
+                    return 'price'
+                if re.match(r'^(审查结果|Review coverage)$', label):
+                    return 'review'
+                return None
+            def optional_index(table, kind):
+                return next((index for index, header in enumerate(
+                    table.thead.tr.find_all('th', recursive=False))
+                    if optional_kind(header) == kind), None)
+            for kind in ('price', 'review'):
+                target_index, source_index = optional_index(target, kind), optional_index(source, kind)
+                if target_index is None and source_index is not None:
+                    header = source.thead.tr.find_all('th', recursive=False)[source_index]
+                    target.thead.tr.insert(source_index, deepcopy(header))
+                    for row in target.tbody.find_all('tr', recursive=False):
+                        cell = old.new_tag('td', attrs={'data-sort': '-1'})
+                        cell.string = _text('extension_unrecorded')
+                        row.insert(source_index, cell)
+                elif source_index is None and target_index is not None:
+                    header = target.thead.tr.find_all('th', recursive=False)[target_index]
+                    source.thead.tr.insert(target_index, deepcopy(header))
+                    for row in source.tbody.find_all('tr', recursive=False):
+                        cell = old.new_tag('td', attrs={'data-sort': '-1'})
+                        cell.string = _text('extension_unrecorded')
+                        row.insert(target_index, cell)
             source_headers = source.thead.tr.find_all('th', recursive=False)
-            if len(source_headers) != len(target_headers):
-                longer, shorter = ((source, target) if len(source_headers) > len(target_headers)
-                                   else (target, source))
-                headers = longer.thead.tr.find_all('th', recursive=False)
-                if abs(len(source_headers) - len(target_headers)) != 1 or not re.match(
-                        r'^(审查结果|Review coverage)', headers[-1].get_text(strip=True)):
-                    raise ValueError('Incompatible overall comparison metrics')
-                shorter.thead.tr.append(deepcopy(headers[-1]))
-                for row in shorter.tbody.find_all('tr', recursive=False):
-                    cell = old.new_tag('td', attrs={'data-sort': '-1'})
-                    cell.string = _text('extension_unrecorded')
-                    row.append(cell)
-                source_headers = source.thead.tr.find_all('th', recursive=False)
             if len(source_headers) != len(target.thead.tr.find_all('th', recursive=False)):
                 raise ValueError('Incompatible overall comparison metrics')
         for index, row in enumerate(old_rows, 1):
@@ -1212,7 +1226,7 @@ def _project(value, paths):
 
 
 def _public_spec(spec):
-    result = {k: deepcopy(spec[k]) for k in ('title', 'limitations', 'presentation', 'combined_ranking', 'scope_notes', 'ranking', 'report_families', 'retain_source_reviews', 'frozen_sources', 'retain_source_task_contracts') if k in spec}
+    result = {k: deepcopy(spec[k]) for k in ('title', 'limitations', 'presentation', 'combined_ranking', 'scope_notes', 'ranking', 'provider_labels', 'report_families', 'retain_source_reviews', 'frozen_sources', 'retain_source_task_contracts') if k in spec}
     if spec.get('native_policy_registry'):
         result['native_policy_registry'] = True
     return result
@@ -1290,6 +1304,15 @@ def composition_model(output, spec, snapshots):
         rows.extend(projected)
     if not rows:
         raise ValueError('Saved composition requires reports')
+    label_overrides = spec.get('provider_labels', {})
+    available = {provider['id'] for provider in providers}
+    if (not isinstance(label_overrides, dict) or not set(label_overrides) <= available
+            or any(not isinstance(label, str) or not label.strip()
+                   for label in label_overrides.values())):
+        raise ValueError('Saved composition provider labels must name selected methods')
+    for provider in providers:
+        if provider['id'] in label_overrides:
+            provider['label'] = label_overrides[provider['id']]
     result = dict(title=spec['title'], providers=providers, suites=suites, rows=rows,
                   totals=_totals(rows), limitations=spec.get('limitations', []),
                   presentation=spec.get('presentation', 'audit'),

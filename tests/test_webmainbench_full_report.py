@@ -31,7 +31,8 @@ def test_public_report_omits_private_predecessor_scores_but_keeps_certified_repl
     assert 'pre_scoring_correction_metrics' in rows[0]
 
 
-def render_full_report(tmp_path, binding_name, extra_methods=0, *, call_counts=None):
+def render_full_report(tmp_path, binding_name, extra_methods=0, *, call_counts=None,
+                       unavailable_metric=None):
     call_counts = call_counts or {}
     providers = ["moli", "lightpanda", "obscura", "chromium", "kitesurf",
                  "moli-pr785-fixed", "moli-content-fixed"]
@@ -66,6 +67,9 @@ def render_full_report(tmp_path, binding_name, extra_methods=0, *, call_counts=N
             "official_aggregate": {"scores": scores, "denominators": {metric: 1 for metric in metrics}},
             "request_successes": 0 if provider == "moli" else 1,
         }
+        if unavailable_metric:
+            summaries[provider]["official_aggregate"]["scores"][unavailable_metric] = 0
+            summaries[provider]["official_aggregate"]["denominators"][unavailable_metric] = 0
         rows.append({
             "attempt_id": provider + "__case-1__r001", "case_id": case_id, "provider": provider,
             "original_url": "https://example.test/page", "ok": provider != "moli",
@@ -155,6 +159,33 @@ def test_retry_summary_uses_recorded_call_counts(tmp_path, calls, recovered, fai
     assert f'{recovered} 条请求在重试后成功' in text
     assert f'1 条调用 {failure_calls} 次' in text
     assert '均调用两次' not in text
+
+
+@pytest.mark.parametrize("metric", ["code_edit", "formula_edit", "table_edit", "table_TEDS"])
+def test_missing_reference_population_is_not_displayed_as_zero_or_ranked(tmp_path, metric):
+    providers, _ = render_full_report(
+        tmp_path, 'method-binding.json', unavailable_metric=metric,
+    )
+    for route in ('index.html', 'guide/index.html'):
+        page = BeautifulSoup((tmp_path / route).read_text(encoding='utf-8'), 'html.parser')
+        core = page.select_one('table#core-results')
+        for name in (metric, 'overall'):
+            cells = core.select(f'td[data-metric="{name}"]')
+            assert len(cells) == len(providers)
+            assert all(cell.select_one('span').get_text(strip=True) == '—' for cell in cells)
+            assert all(cell.select_one('.comparison-winner') is None for cell in cells)
+    guide = BeautifulSoup((tmp_path / 'guide/index.html').read_text(encoding='utf-8'), 'html.parser')
+    introduction = guide.select_one('section.hero p').get_text()
+    assert '综合分最高' not in introduction
+    assert '%' not in introduction
+    lineage = guide.select_one('#moli-repair-lineage table')
+    headers = [head.get_text(strip=True) for head in lineage.select('th')]
+    labels = {'code_edit': '代码', 'formula_edit': '公式',
+              'table_edit': '表格内容', 'table_TEDS': '表格结构'}
+    for label in ('综合分', labels[metric]):
+        index = headers.index(label)
+        assert all(row.select('td')[index].get_text(strip=True) == '—'
+                   for row in lineage.select('tbody tr'))
 
 
 @pytest.mark.parametrize("binding_name,extra_methods",

@@ -182,6 +182,7 @@ def publish(source, target, work, visual_receipt, *, transport=None, home=None):
         StagedUpdate(
             allow_inline=True,
             inline_limit_bytes=bound.get("inline_limit_bytes"),
+            upload_workers=bound.get("upload_workers", 4),
             label="Web Extract",
             prefix="web-extract",
             client=PublicationClient("Webstone-Web-Extract/1.0"),

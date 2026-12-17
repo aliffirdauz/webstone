@@ -15,6 +15,10 @@ from harness.record_io import json_dumps
 from lexbench_webfetch.paths import validate_http_url
 
 
+class ResponseTooLarge(ValueError):
+    """The collector could not retain a complete response within its budget."""
+
+
 @dataclass
 class HttpResponse:
     status: int
@@ -130,7 +134,7 @@ def request(
         phase = "body"
         body = response.read(max_bytes + 1)
         if len(body) > max_bytes:
-            raise ValueError(f"response exceeded max_bytes={max_bytes}")
+            raise ResponseTooLarge(f"response exceeded max_bytes={max_bytes}")
         emit(
             "http_response_received",
             status=response.status,

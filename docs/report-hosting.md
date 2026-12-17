@@ -98,3 +98,10 @@ host's advertised request limit, leaving room for multipart overhead. This lets 
 larger ZIP use one request rather than per-file staging. Without an explicit limit,
 the publisher keeps its conservative default; already staged operations retain
 their original transport and recovery identity.
+
+A Web Extract publication target can set `upload_workers` to a positive integer
+(default: 4). Use 1 to upload staged files sequentially when the host reports
+contention. Changing upload concurrency preserves the existing operation key,
+session and expected version. The shared file uploader retries only explicit
+HTTP409 `upload_conflict` responses with `retryable: true`, using the same path
+and bytes and the existing four-attempt limit; other conflicts remain errors.

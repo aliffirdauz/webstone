@@ -58,16 +58,20 @@ def test_wcxb_score_uses_the_bound_metric_module():
     assert scores == {"precision": 1.0, "recall": 1.0, "f1": 1.0, "with_rate": 1.0, "without_rate": 0.0}
 
 
-def test_webmainbench_score_skips_failed_calls_and_uses_the_prepared_scorer():
-    class Calculator:
-        def calculate_all(self, **values):
-            assert values["groundtruth_content"] == "Hello world"
-            return {"text_edit": SimpleNamespace(score=1.0, success=True, details={})}
+def test_webmainbench_scores_failed_calls_against_the_prepared_reference():
+    class Metric:
+        def calculate(self, predicted, reference, **kwargs):
+            assert reference == "Hello world"
+            return SimpleNamespace(score=float(predicted == reference), success=True, details={})
 
+    calculator = SimpleNamespace(metrics={
+        name: Metric() for name in ("text_edit", "code_edit", "formula_edit", "table_edit", "table_TEDS")
+    })
     adapter = BENCHMARKS.get("webmainbench")
-    assert adapter.score(RECORD, ScoredOutput("", False)) == {}
-    assert adapter.score(RECORD, ScoredOutput("Hello world", True, Calculator())) == {
-        "text_edit": {"score": 1.0, "success": True, "details": {}}}
+    failed = adapter.score(RECORD, ScoredOutput("diagnostic body", False, calculator))
+    delivered = adapter.score(RECORD, ScoredOutput("Hello world", True, calculator))
+    assert failed["text_edit"] == {"score": 0.0, "success": True, "details": {}}
+    assert delivered["text_edit"] == {"score": 1.0, "success": True, "details": {}}
 
 
 @pytest.mark.parametrize("option", [["--case-ids", "x"], ["--runs", "2"], ["--fail-on-failure"]])

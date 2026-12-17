@@ -135,6 +135,7 @@ def _text_events(content, headings, key_function=_key, *, literal=False):
     numbered = {m[1]: h['level'] for h in headings
                 if (m := re.match(r'^(\d+(?:\.\d+)*)\.\s+', h['text']))}
     lines, eligible = [], []
+    declared = {key_function(h['text']): h for h in headings}
     paragraph_boundaries = set()
     continuation_column = None
     fence = None
@@ -187,16 +188,16 @@ def _text_events(content, headings, key_function=_key, *, literal=False):
         level_match = re.match(r'^(#{1,6})\s+(.+?)(?:\s+#+)?$', line) if heading_eligible and not literal else None
         if level_match:
             # Native serializers may append the heading's permalink without a separator.
-            label = re.split(r'https?://\S+#\S*$', level_match[2], maxsplit=1)[0].rstrip()
-            if any(key_function(label) == key_function(h['text']) for h in headings):
-                line = label
-            else:
-                line = level_match[2]
+            line = level_match[2]
+            if '://' in line:
+                short = re.split(r'https?://\S+#\S*$', line, maxsplit=1)[0].rstrip()
+                full_key = key_function(visible_markdown_links(line))
+                if full_key not in declared and key_function(visible_markdown_links(short)) in declared:
+                    line = short
         lines.append(line)
         eligible.append((heading_eligible, len(level_match[1]) if level_match else None))
         if not heading_eligible or level_match:
             paragraph_start = len(lines)
-    declared = {key_function(h['text']): h for h in headings}
     prefixes = {key[:i] for key in declared for i in range(1, len(key) + 1)}
     events, index = [], 0
     while index < len(lines):

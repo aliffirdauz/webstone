@@ -272,7 +272,7 @@ def render_comparison(profile, selected_rows, zh, detail_link=None, relevance=No
         descriptions.append(t("Source checks match the supplied reference URLs."))
     if 'factual' in checks:
         available_metrics.add('answer')
-        descriptions.append(t("Answer checks match published answer text and exclude benchmark records."))
+        descriptions.append(t("Answer checks match published answer text. Versioned rules exclude recognized benchmark records; unrecognized copies can remain."))
     if any(case['criteria']['domains'] for case in data['cases']):
         available_metrics.add('site')
     if not descriptions:
@@ -281,7 +281,7 @@ def render_comparison(profile, selected_rows, zh, detail_link=None, relevance=No
         ('primary', t("Primary check for each task type")),
         ('quality', t("Relevance · grade at least 2")),
         ('source', t("Reference target / published source")),
-        ('answer', t("Answer cue in delivered text · contamination excluded")),
+        ('answer', t("Answer cue in delivered text · recognized copies excluded")),
         ('site', t("Requested-site constraint")),
         ('availability', t("Nonempty response")),
     ]

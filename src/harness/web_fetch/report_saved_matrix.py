@@ -1673,7 +1673,7 @@ def _native_retry_scoring_record(source, record, call, case, approved_policies=N
     private = call.get('private_artifacts', [])
     responses = [item for item in private if item['path'].endswith('.response.bin')]
     logs = [item for item in private if item['path'].endswith('.stderr.log')]
-    if len(responses) != 1 or len(logs) != 1 or not call.get('call_log'):
+    if len(responses) != 1 or len(logs) > 1 or not call.get('call_log'):
         reject()
     def read(binding):
         raw = contained_path(source, binding['path'], reject_symlinks=True).read_bytes()
@@ -1682,23 +1682,30 @@ def _native_retry_scoring_record(source, record, call, case, approved_policies=N
         return raw
     native = read(responses[0])
     events = []
-    for line in read(logs[0]).splitlines():
-        try:
-            event = json.loads(line)
-        except (ValueError, UnicodeError):
-            continue
-        if isinstance(event, dict) and str(event.get('event', '')).endswith('http_response_received'):
-            events.append(event)
+    if logs:
+        for line in read(logs[0]).splitlines():
+            try:
+                event = json.loads(line)
+            except (ValueError, UnicodeError):
+                continue
+            if isinstance(event, dict) and str(event.get('event', '')).endswith('http_response_received'):
+                events.append(event)
+        if len(events) != 1 or type(events[0].get('status')) is not int:
+            reject()
+        response_status = events[0]['status']
+    else:
+        response_status = call.get('status_code')
+        if type(response_status) is not int:
+            reject()
     log = json.loads(read(call['call_log']))
-    if (len(events) != 1 or type(events[0].get('status')) is not int
-            or log.get('output', {}).get('sha256') != call['content_sha256']
+    if (log.get('output', {}).get('sha256') != call['content_sha256']
             or log.get('timing', {}).get('elapsed_ms') != call['elapsed_ms']
             or type(log.get('timing', {}).get('deadline_overrun')) is not bool):
         reject()
     payload = json.loads(native)
     interface = receipt['requests'][0]['signature']['interface']
     declaration = native_answer_projection(record['provider_type'], case, payload,
-        events[0]['status'], interface=interface, policy_version=version)
+        response_status, interface=interface, policy_version=version)
     if (not declaration or declaration.get('content_format') != 'text'
             or declaration.get('files') or declaration.get('source_format') == 'bytes'):
         reject()

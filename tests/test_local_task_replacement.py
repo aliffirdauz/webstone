@@ -8,7 +8,7 @@ import pytest
 from harness.web_fetch.local_revision import require_local_task_replacement
 
 
-def setup_replacement(tmp_path):
+def setup_replacement(tmp_path, *, scoped=False):
     from datetime import datetime, timezone
     from harness.web_fetch.config import load_dataset
     from harness.web_fetch.providers import build_provider
@@ -17,6 +17,12 @@ def setup_replacement(tmp_path):
               'coverage_plan': {'web': ['a', 'b']}}
     added = {'id': 'new', 'name': 'New fixture', 'track': 'web', 'category': 'fixture',
              'url': 'https://example.invalid/', 'expected_any': ['fixture']}
+    if scoped:
+        added['content_scopes'] = {'version': 1, **{name: {
+            'requirements': {'task_prompt': 'Read the fixture.', 'min_content_chars': 1,
+                'required_facts': [{'id': 'fact', 'alternatives': ['fixture']}]},
+            'evidence': {'scope': name, 'source_sha256': 'a' * 64}}
+            for name in ('main', 'full')}}
     dataset = {**before, 'cases': [added, before['cases'][1]]}
     def row(p, c):
         return {'attempt_id': p+'__'+c, 'provider': p, 'case_id': c,
@@ -193,7 +199,7 @@ def test_current_public_diagnostics_keep_private_identity_distinct(tmp_path, def
                                   'missing_source_scope', 'unknown_kind'])
 def test_current_replacement_validates_live_qualification_without_before_matrices(tmp_path, defect):
     from harness.web_fetch.local_revision import require_current_task_replacement
-    binding, dataset, records = setup_replacement(tmp_path)
+    binding, dataset, records = setup_replacement(tmp_path, scoped=defect is None)
     require_local_task_replacement(tmp_path, binding, dataset, records)
     old = json.loads((tmp_path/'receipt.json').read_text(encoding='utf-8'))
     contract = json.loads((tmp_path/'execution-contract.json').read_text(encoding='utf-8'))
@@ -229,7 +235,12 @@ def test_current_replacement_validates_live_qualification_without_before_matrice
         with pytest.raises(ValueError):
             require_current_task_replacement(tmp_path, receipt, dataset, records)
     else:
+        profile = dataset['cases'][0]['content_scopes']['full']
+        profile['requirements']['required_facts'][0]['alternatives'].append('alternate')
         require_current_task_replacement(tmp_path, receipt, dataset, records)
+        profile['requirements']['task_prompt'] = 'Acquire something else.'
+        with pytest.raises(ValueError, match='acquisition contract changed'):
+            require_current_task_replacement(tmp_path, receipt, dataset, records)
 
 
 @pytest.mark.parametrize('defect', ['missing_method', 'changed_old_result', 'changed_case',

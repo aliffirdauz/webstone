@@ -27,12 +27,18 @@ flowchart LR
 
 ## Common layers
 
-Every suite is normalized to `lex_browser_use_tasks/4` and every reference path to
-`lex_browser_trajectory/1`.
+Curated tasks and imported UI recordings are normalized to
+`lex_browser_use_tasks/4`, with reference paths in `lex_browser_trajectory/1`.
+Fixed-action catalogs retain their registered catalog and dataset schemas.
 
 1. The task layer identifies the task, source, environment, and immutable upstream revision.
-2. The trajectory layer contains only browser UI operations. It cannot call HTTP APIs, execute
-   arbitrary JavaScript, write a database, or read the expected answer.
+2. The trajectory layer freezes the work each browser executes. Imported UI recordings use
+   browser UI and DOM-observation actions; their author cannot replace interactions with
+   HTTP calls or arbitrary JavaScript. A fixed-action catalog may explicitly declare
+   `evaluate` scripts, including page-side requests. Its scripts and action sequence are
+   bound to the run and shared by every browser. These results measure execution of the
+   declared program, not UI-only compatibility or an agent's ability to plan a solution.
+   An execution must not read scorer expectations to manufacture an observed answer.
 3. The evidence layer records the executed calls, observed output, URLs, network HAR, timing,
    resources, and termination reason for every attempt.
 4. The evaluator layer receives the same evidence envelope. Repository-curated tasks use exact
@@ -47,17 +53,19 @@ Structured targets support CSS, complete Playwright selectors, role and accessib
 visible text, and test ID. A structured target must resolve to exactly one element unless the task
 explicitly permits multiple matches. Each action may identify a tab by its zero-based index.
 
-The action allowlist is navigate, click, double click, fill, select, check, uncheck, hover, press,
+The UI-recording action allowlist is navigate, click, double click, fill, select, check, uncheck, hover, press,
 single/all text capture, table-column capture, single/all attribute capture, property capture,
 snapshot, history navigation, and scroll. Readiness waits are part of an action and do not count as
 additional trajectory steps.
 
-Every declared action has the same 30-second default timeout in both datasets and both engines;
+Every UI-recording action has the same 30-second default timeout across engines;
 tasks may declare a different timeout in their trajectory. Duration is still measured continuously.
 This avoids turning a 5-second application navigation delay into a false trajectory failure.
 Each task also has a 300-second wall-clock budget. An action receives the smaller of its declared
 timeout and the remaining task budget, so a broken multi-step path cannot accumulate independent
 action timeouts into an unbounded run. The same budget applies to both engines.
+Fixed-action catalogs use their frozen action and task budgets, recorded in the run contract;
+the UI-recording defaults do not replace those budgets when rebuilding a historical report.
 
 Canonical inputs must not contain run-local snapshot refs. Compile each ref to a hash-bound stable selector while preserving the original ref action semantics; do not silently replace a DOM ref click/fill/select with BrowserTool's Playwright selector fallback because that adds different viewport, overlay and navigation-wait behavior.
 

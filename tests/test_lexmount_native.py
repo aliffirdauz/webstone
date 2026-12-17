@@ -104,6 +104,19 @@ def test_native_lexmount_never_scores_error_envelope_as_text(status, payload):
         title=result.title, final_url=result.final_url, request_url=case.url)
 
 
+@pytest.mark.parametrize('malformed', [True, 42, ['text']])
+def test_native_lexmount_rejects_malformed_result_types(malformed):
+    case = EvalCase(id='sample', name='Sample', category='test',
+                    url='https://example.com', expected_any=[])
+    raw = json.dumps({'result': malformed}).encode()
+    with patch('harness.web_fetch.providers.lexmount.request',
+               return_value=HttpResponse(200, case.url, {}, raw)):
+        result = provider().fetch(case, 30)
+    assert not result.ok
+    assert result.content == ''
+    assert result.error_type == 'api_error'
+
+
 def test_native_lexmount_rejects_unrecognized_engine_before_call():
     instance = provider()
     instance.config['engine'] = 'invented-done'
@@ -126,6 +139,40 @@ def test_native_auto_can_omit_optional_trace():
     assert result.content == 'body'
     assert request.call_args.kwargs['json_body'] == {
         'extract': {'url': case.url, 'options': {'engine_preference': 'auto'}}}
+
+
+def test_native_markdown_uses_direct_api_result_without_cli_conversion():
+    instance = provider()
+    instance.config.update(engine='auto', trace_include_steps=False,
+                           output_format='markdown')
+    case = EvalCase(id='sample', name='Sample', category='test',
+                   url='https://example.com', expected_any=[])
+    markdown = '# Heading\n\n- Direct API output'
+    raw = json.dumps({'result': markdown}).encode()
+    response = HttpResponse(200, case.url, {'x-setaria-version': 'build-1'}, raw)
+    with patch('harness.web_fetch.providers.lexmount.request', return_value=response) as request:
+        result = instance.fetch(case, 30)
+    assert result.ok
+    assert result.content == markdown
+    assert result.metadata['answer_format'] == 'markdown'
+    assert result.metadata['reported_version'] == 'build-1'
+    assert request.call_args.kwargs['json_body'] == {
+        'extract': {'url': case.url, 'format': 'markdown',
+                    'options': {'engine_preference': 'auto'}}}
+    assert 'result' in instance.native_route(case).answer_fields
+    require_native_answer_projection(result.content, result.metadata, raw,
+        title=result.title, final_url=result.final_url, request_url=case.url)
+
+
+def test_native_markdown_rejects_unknown_output_format_before_call():
+    instance = provider()
+    instance.config['output_format'] = 'json'
+    case = EvalCase(id='sample', name='Sample', category='test',
+                   url='https://example.com', expected_any=[])
+    with patch('harness.web_fetch.providers.lexmount.request') as request:
+        with pytest.raises(ValueError, match='output_format must be markdown'):
+            instance.fetch(case, 30)
+        request.assert_not_called()
 
 
 def test_native_trace_rejects_non_boolean_before_call():

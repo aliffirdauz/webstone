@@ -730,6 +730,28 @@ def test_refund_forms_use_final_dom_state_and_forbid_real_submission(
     assert assertion["forbid_network_event"]["http_method"] == "POST"
 
 
+@pytest.mark.parametrize(
+    "page_url,expected_status",
+    [
+        ("http://shop.test/contact", "pass"),
+        ("http://shop.test/contact/", "pass"),
+        ("http://shop.test/contact?from=footer", "pass"),
+        ("http://shop.test/contact-history", "fail"),
+        ("http://shop.test/help/contact", "fail"),
+        ("http://shop.test/account?next=/contact", "fail"),
+    ],
+)
+def test_final_form_values_belong_to_the_declared_page(
+    route_benchmark, catalog, page_url, expected_status
+):
+    contract = apply_correction(route_benchmark.get_task(528), catalog)
+    fields = contract.replay_assertions[0]["fields"]
+    result = check_replay_assertions(
+        contract, page_url=page_url, page_text="Contact Us", field_values=fields
+    )
+    assert result[0]["status"] == expected_status
+
+
 @pytest.mark.parametrize("task_id", [689, 693])
 def test_coupon_requests_use_exact_final_dom_state_without_submission(
     benchmark, catalog, tmp_path, task_id

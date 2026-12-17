@@ -344,6 +344,13 @@ def _wmb_pct(value):
  return pct(value)
 
 
+def _wmb_summary_score(aggregate,metric):
+ denominators=aggregate.get('denominators',{})
+ required=('text_edit','code_edit','formula_edit','table_edit','table_TEDS') if metric=='overall' else (metric,)
+ if any(denominators.get(name,0)==0 for name in required):return None
+ return aggregate['scores'].get(metric)
+
+
 def _wmb_metric_cell(record,metric):
  item=record.get('metrics',{}).get(metric,{})
  return cell(_wmb_pct(item.get('score')) if item.get('success') else '—',item.get('score') if item.get('success') else -1)
@@ -489,13 +496,15 @@ def sample_pages(out:Path,dataset:dict,records:list,summaries:dict,manifests:lis
  metric_order=['overall','text_edit','code_edit','formula_edit','table_edit','table_TEDS']
  corrected=teds_revision is not None
  display_score=_wmb_pct
- def score(name,metric):return summaries[name]['official_aggregate']['scores'][metric]
+ def score(name,metric):return _wmb_summary_score(summaries[name]['official_aggregate'],metric)
  def denom(name,metric):return summaries[name]['official_aggregate']['denominators'].get(metric)
  timing=_wmb_latency_summary(records,names)
  latency_corrected=(out/'latency-corrections.json').is_file()
  formal_round=json.loads((out/'latency-corrections.json').read_text(encoding='utf-8'))['selected_round'] if latency_corrected else None
  def failures(name):return [r for r in records if r['provider']==name and not r['_body_present']]
  def unique_winner(values,higher=True):
+  values=[item for item in values if item[1] is not None]
+  if not values:return None
   ordered=sorted(values,key=lambda item:item[1],reverse=higher)
   return ordered[0][0] if len(ordered)==1 or ordered[0][1]!=ordered[1][1] else None
  ranked_metrics=metric_order if corrected else metric_order[1:-1]
@@ -510,7 +519,7 @@ def sample_pages(out:Path,dataset:dict,records:list,summaries:dict,manifests:lis
   return f'<span class="comparison-winner">{content}</span>' if winner else content
  def core_rows(english=False):
   rows=[]
-  for name in sorted(names,key=lambda item:(-score(item,'overall'),labels[item])):
+  for name in sorted(names,key=lambda item:(-(score(item,'overall') if score(item,'overall') is not None else -1),labels[item])):
    values=cell(link('providers/'+name+'.html',labels[name]))
    values+=cell(value_html(display_score(score(name,'overall')),winner=score_winners.get('overall')==name),score(name,'overall'))
    for metric in metric_order[1:]:
@@ -625,16 +634,18 @@ def sample_pages(out:Path,dataset:dict,records:list,summaries:dict,manifests:lis
      eligible=[]
      for candidate in names:
       candidate_aggregate=summaries[candidate]['dimensions'][axis][category]
-      if candidate_aggregate['denominators'].get(metric,0)>0:eligible.append((candidate,candidate_aggregate['scores'][metric]))
+      candidate_score=_wmb_summary_score(candidate_aggregate,metric)
+      if candidate_score is not None:eligible.append((candidate,candidate_score))
      category_winners[metric]=unique_winner(eligible) if eligible else None
-    for name in sorted(names,key=lambda x:(-score(x,'overall'),x)):
+    for name in sorted(names,key=lambda x:(-(score(x,'overall') if score(x,'overall') is not None else -1),x)):
      aggregate=summaries[name]['dimensions'][axis][category]
      values=[]
      for metric in metric_order:
       n=aggregate['denominators'].get(metric,0) if metric!='overall' else None
       population=sum(_wmb_category(case,axis)==category for case in cases.values())
-      value=value_html(display_score(aggregate['scores'][metric]),winner=category_winners.get(metric)==name,n=n,population=population,english=english) if n is None or n>0 else '—'
-      values.append(cell(value,aggregate['scores'][metric] if n is None or n>0 else -1))
+      metric_score=_wmb_summary_score(aggregate,metric)
+      value=value_html(display_score(metric_score),winner=category_winners.get(metric)==name,n=n,population=population,english=english) if metric_score is not None else '—'
+      values.append(cell(value,metric_score if metric_score is not None else -1))
      slice_rows.append((f' data-axis="{esc(axis)}" data-category="{esc(category)}" data-method="{esc(name)}"',cell(esc(slice_axis_labels[axis]))+cell(link(_wmb_inspect('index.html',method=name,axis=axis,category=category),category))+cell(link('../providers/'+name+'.html',labels[name]))+''.join(values)))
   slice_filter='<div class="wmb-slice-controls"><label>'+h('category_dimension', 'Category dimension')+'<select id="wmb-slice-axis" data-wmb-slice-filter>'+''.join('<option value="'+esc(axis)+'">'+esc(slice_axis_labels[axis])+'</option>' for axis in ('language','level','table','code','equation'))+'</select></label><label>'+h('category', 'Category')+'<select id="wmb-slice-category" data-wmb-slice-filter><option value="">'+h('all', 'All')+'</option>'+''.join('<option value="'+esc(category)+'">'+esc(category)+'</option>' for category in sorted(slice_categories))+'</select></label><label>'+h('method', 'Method')+'<select id="wmb-slice-method" data-wmb-slice-filter><option value="">'+h('all', 'All')+'</option>'+''.join('<option value="'+esc(name)+'">'+esc(labels[name])+'</option>' for name in names)+'</select></label></div><p id="wmb-slice-count" class="source-note" aria-live="polite"></p>'
   slice_table=table([h('category_axis', 'Axis'),h('category', 'Category'),h('method', 'Method')]+[metric_labels[m] for m in metric_order],slice_rows,'wmb-slices',True,cls='wmb-slice-table',metrics=[]).replace('<div class="table-wrap">','<div class="table-wrap wmb-slice-table-wrap">',1)
@@ -660,7 +671,7 @@ def sample_pages(out:Path,dataset:dict,records:list,summaries:dict,manifests:lis
    effects=[]
    for name in names:
     impact=revision_review['impacts'][name];before=impact['official'];after=impact['corrected']
-    effects.append(('',cell(link('../providers/'+name+'.html',labels[name]))+cell(display_score(before['scores']['table_TEDS']))+cell(display_score(after['scores']['table_TEDS']))+cell(display_score(before['scores']['overall']))+cell(display_score(after['scores']['overall']))+cell(str(after['denominators']['table_TEDS']))))
+    effects.append(('',cell(link('../providers/'+name+'.html',labels[name]))+cell(display_score(_wmb_summary_score(before,'table_TEDS')))+cell(display_score(_wmb_summary_score(after,'table_TEDS')))+cell(display_score(_wmb_summary_score(before,'overall')))+cell(display_score(_wmb_summary_score(after,'overall')))+cell(str(after['denominators']['table_TEDS']))))
    review_body+=section(h('teds_calculation_correction', 'TEDS calculation correction'),'<p>'+h('all_results_were_reprocessed_teds_values_changed', 'All {logical_results:,} {logical_results|result|results} {logical_results|was|were} reprocessed; {changed_scores} TEDS values changed. No browser was called again. Inputs, raw outputs, scored-page counts and latency are unchanged. This report does not modify the official repository or leaderboard; “corrected” values are independently recomputed by this report.', logical_results=revision_review['logical_results'], changed_scores=revision_review['changed_scores'])+'</p>'+table([h('method', 'Method'),h('original_teds', 'Original TEDS'),h('corrected_teds', 'Corrected TEDS'),h('original_overall', 'Original overall'),h('corrected_overall', 'Corrected overall'),h('pages_scored_for_teds', 'Pages scored for TEDS')],effects,'wmb-correction-effects',metrics=[])+
     '<p class="actions">'+link('../methodology/index.html',h('tree_node_defect_and_correction', 'Tree-node defect and correction'))+' · '+link(raw_prefix+'teds-correction.json',h('correction_scope_and_source_hashes', 'Correction scope and source hashes'))+' · '+link(raw_prefix+'teds-correction-review.json',h('integrity_and_arithmetic_audit', 'Integrity and arithmetic audit'))+' · '+link(raw_prefix+'original-results.jsonl',h('original_official_page_results', 'Original official page results'))+'</p>')
   if review:
@@ -955,20 +966,22 @@ def full_pages(out: Path, dataset: dict, records: list[dict],
         rows = []
         for provider in providers:
             summary = summaries[provider]
-            scores = summary["official_aggregate"]["scores"]
             denominators = summary["official_aggregate"]["denominators"]
             method_detail = ('<small>实测提交 ' + esc(content_fixed_commit[:9]) + '；Moli ' +
                              esc(content_fixed_version) + '</small>'
                              if provider == 'moli-content-fixed' else '')
             cells = ['<td data-sort="' + esc(labels[provider]) + '">' + anchor("analysis/index.html?provider=" + provider, labels[provider]) + method_detail + "</td>"]
             for metric, _ in measures:
-                value = scores[metric]
-                all_values = [summaries[other]["official_aggregate"]["scores"][metric] for other in providers]
-                winner = "winner comparison-winner" if value == max(all_values) and all_values.count(value) == 1 else ""
+                value = _wmb_summary_score(summary["official_aggregate"], metric)
+                all_values = [_wmb_summary_score(summaries[other]["official_aggregate"], metric) for other in providers]
+                all_values = [item for item in all_values if item is not None]
+                winner = "winner comparison-winner" if value is not None and value == max(all_values) and all_values.count(value) == 1 else ""
                 detail = "<small>" + str(denominators[metric]) + " 页计分</small>" if metric != "overall" else ""
                 digits = 2 if metric == 'overall' else 3 if metric == 'code_edit' else 1
-                cells.append('<td class="number" data-metric="' + metric + '" data-metric-direction="max" data-sort="' + str(value) +
-                             '"><span class="' + winner + '">' + f'{value * 100:.{digits}f}%' + "</span>" + detail + "</td>")
+                formatted = f'{value * 100:.{digits}f}%' if value is not None else '—'
+                sort_value = str(value) if value is not None else '-1'
+                cells.append('<td class="number" data-metric="' + metric + '" data-metric-direction="max" data-sort="' + sort_value +
+                             '"><span class="' + winner + '">' + formatted + "</span>" + detail + "</td>")
             cells.append('<td class="number" data-target-body-provider="' + provider + '" data-sort="' + str(target_body_count(provider)) + '">' +
                          str(target_body_count(provider)) + "/" + str(case_count) + "</td>")
             rows.append("<tr>" + "".join(cells) + "</tr>")
@@ -1181,14 +1194,19 @@ def full_pages(out: Path, dataset: dict, records: list[dict],
         anchor("viewer/index.html?path=" + example_row["artifact_path"], (f'{labels[providers[0]]} ' + t('output', 'Output'))),
         anchor("cases/index.html?id=" + example_id, "各方法同页比较"),
     ])
-    overall_scores = {provider: summaries[provider]["official_aggregate"]["scores"]["overall"]
-                      for provider in providers}
-    highest = max(overall_scores.values())
-    leaders = [provider for provider in providers if overall_scores[provider] == highest]
-    outcome = (f"本轮 {case_count} 页中，" + labels[leaders[0]] + " 的综合分最高，为 " + f'{highest * 100:.2f}%' + "。"
-               if len(leaders) == 1 else
-               f"本轮 {case_count} 页的综合分最高值为 " + percent(highest) + "，由 " +
-               "、".join(labels[provider] for provider in leaders) + " 并列取得。")
+    overall_scores = {provider: value for provider in providers
+                      if (value := _wmb_summary_score(summaries[provider]["official_aggregate"],
+                                                      "overall")) is not None}
+    if overall_scores:
+        highest = max(overall_scores.values())
+        leaders = [provider for provider, value in overall_scores.items() if value == highest]
+        outcome = (f"本轮 {case_count} 页中，" + labels[leaders[0]] + " 的综合分最高，为 " + f'{highest * 100:.2f}%' + "。"
+                   if len(leaders) == 1 else
+                   f"本轮 {case_count} 页的综合分最高值为 " + percent(highest) + "，由 " +
+                   "、".join(labels[provider] for provider in leaders) + " 并列取得。")
+    else:
+        outcome = t('wmb_overall_reference_unavailable',
+                    'Overall scores are unavailable because a required component has no scorable reference pages.')
     variant_ids = [item['provider'] for item in profile.get('variants', [])]
     if len(variant_ids) != 2:
         raise ValueError('The complete report requires both independently measured Moli repair variants')
@@ -1205,10 +1223,10 @@ def full_pages(out: Path, dataset: dict, records: list[dict],
                          "</td></tr>" for case_id in changed_moli]
     comparison_rows = []
     for provider in ('moli', prior_moli, content_moli):
-        aggregate = summaries[provider]['official_aggregate']['scores']
+        aggregate = summaries[provider]['official_aggregate']
         comparison_rows.append('<tr><td>' + esc(labels[provider]) + '</td><td>' +
                                str(target_body_count(provider)) + '/' + str(case_count) + '</td>' + ''.join(
-                               '<td>' + f"{aggregate[metric] * 100:.2f}%" + '</td>'
+                               '<td>' + _wmb_pct(_wmb_summary_score(aggregate,metric)) + '</td>'
                                for metric, _ in measures) + '</tr>')
     fixed_section = (f"""<section id="moli-repair-lineage"><h2>Moli 三个版本：两次修复各自保留</h2><p>{prose('fixed_quality')}</p><p>{prose('fixed_mechanism')}</p>{table([t('version', 'Version'), '目标正文', *[label for _, label in measures]], comparison_rows)}{(table([t('task', 'Task'), '原版正文', labels[prior_moli], labels[content_moli], '逐项证据'], changed_moli_rows) if changed_moli_rows else '')}<p class="note">两个修复版均为独立的 {case_count} 页认证运行，运行日期不同，耗时不作版本快慢结论。{anchor(profile.get('method_binding_file', 'seven-method-binding.json'), '三轮证据绑定')} · {anchor('https://github.com/lexmount/moli/pull/785', 'PR785')} · {anchor('https://github.com/lexmount/moli/pull/814', 'PR814（历史前身）')} · {anchor('https://github.com/lexmount/moli/pull/919', 'PR919（本次实测来源）')}</p><p class="note">上表内容修复版绑定 PR919 提交 <code>{esc(content_fixed_commit[:9])}</code>：在最新 main 上完成 release 编译和 {case_count} 页认证运行。历史 PR814 结果保留在更新记录中，不混入本表。</p></section>""")
     correction_section = ''

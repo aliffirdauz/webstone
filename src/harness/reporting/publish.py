@@ -116,6 +116,19 @@ def put_file(request, path, data):
                 if attempt == 3:
                     raise
                 delay = _rate_limit_delay(error)
+            elif error.code == 409:
+                raw = error.read()
+                try:
+                    detail = json.loads(raw)
+                except (ValueError, UnicodeError):
+                    detail = None
+                if (not isinstance(detail, dict) or detail.get('code') != 'upload_conflict'
+                        or detail.get('retryable') is not True or attempt == 3):
+                    error.close()
+                    raise HTTPError(
+                        error.url, error.code, error.msg, error.headers, BytesIO(raw)
+                    ) from error
+                delay = min(2**attempt, 4)
             else:
                 raise
             error.close()
@@ -906,7 +919,12 @@ class StagedUpdate:
     bind: Callable  # (version) inside the frozen release
     allow_inline: bool = False
     inline_limit_bytes: int | None = None
+    upload_workers: int = 4
     modes = ("update",)
+
+    def __post_init__(self):
+        if type(self.upload_workers) is not int or self.upload_workers < 1:
+            raise ValueError("Upload workers must be a positive integer")
 
     def publish(self, mode, transport):
         return _publish_staged_update(self, transport=transport)
@@ -1054,7 +1072,7 @@ def _publish_staged_update(update: StagedUpdate, *, transport=None) -> str:
                         site_path + '/versions?expected_version=' + quote(expected, safe=''),
                         body, content_type), operation=f'{label} inline upload')
                 else:
-                    response = json.loads(upload_large_archive(request, release.archive, slug, expected, max_workers=4, resume=resumed))
+                    response = json.loads(upload_large_archive(request, release.archive, slug, expected, max_workers=update.upload_workers, resume=resumed))
             version = response.get('versionId')
             if (response.get('slug', slug) != slug or not isinstance(version, str)
                     or not version.startswith('ver_')):

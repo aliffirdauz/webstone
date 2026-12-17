@@ -197,3 +197,134 @@ def test_remote_advance_during_rate_limit_wait_prevents_second_commit(sleep, tmp
     with pytest.raises(RuntimeError, match='Remote version changed'):
         upload_large_archive(request, archive, 'current', 'ver_old')
     assert len(commits) == 1
+
+
+@pytest.mark.parametrize('detail', [
+    {'code': 'upload_conflict', 'retryable': False},
+    {'code': 'upload_conflict'},
+    {'code': 'upload_conflict', 'retryable': 1},
+    {'code': 'version_conflict', 'retryable': True},
+    {'code': 'idempotency_conflict', 'retryable': True},
+    ['upload_conflict', True],
+    'upload_conflict',
+])
+def test_other_or_unconfirmed_conflicts_keep_their_body_and_are_not_retried(detail):
+    from io import BytesIO
+
+    raw = json.dumps(detail).encode()
+    request = Mock(side_effect=HTTPError('https://reports.example/file', 409, 'conflict', {}, BytesIO(raw)))
+    with patch('harness.reporting.publish.time.sleep') as sleep, pytest.raises(HTTPError) as caught:
+        put_file(request, '/api/uploads/ver_same/files/a.json', b'identical bytes')
+    assert caught.value.code == 409
+    assert caught.value.read() == raw
+    assert request.call_count == 1
+    sleep.assert_not_called()
+
+
+def test_explicit_upload_conflict_retries_same_session_path_and_bytes_with_a_bound():
+    from io import BytesIO
+
+    raw = b'{"code":"upload_conflict","retryable":true}'
+    calls = []
+    def request(*args, **kwargs):
+        calls.append((args, kwargs))
+        raise HTTPError('https://reports.example/file', 409, 'conflict', {}, BytesIO(raw))
+    with patch('harness.reporting.publish.time.sleep') as sleep, pytest.raises(HTTPError) as caught:
+        put_file(request, '/api/uploads/ver_same/files/evidence.bin', b'\x00\xfffrozen bytes')
+    assert len(calls) == 4 and all(call == calls[0] for call in calls)
+    assert [call.args[0] for call in sleep.call_args_list] == [1, 2, 4]
+    assert caught.value.read() == raw
+
+
+@pytest.mark.parametrize('raw', [b'not JSON', b'{', b'\xff'])
+def test_unparseable_upload_conflict_is_not_retried(raw):
+    from io import BytesIO
+
+    request = Mock(side_effect=HTTPError('https://reports.example/file', 409, 'conflict', {}, BytesIO(raw)))
+    with patch('harness.reporting.publish.time.sleep') as sleep, pytest.raises(HTTPError):
+        put_file(request, '/api/uploads/ver_same/files/a', b'frozen')
+    assert request.call_count == 1
+    sleep.assert_not_called()
+
+
+def test_staged_update_resumes_conflict_in_same_session_with_sequential_uploads(tmp_path, monkeypatch):
+    import hashlib
+    from dataclasses import replace
+    from io import BytesIO
+    from harness.reporting import publish as owner
+    from harness.reporting.publication import PublicationClient
+    from harness.reporting.publication_target import PublicationTarget
+
+    archive = tmp_path / 'report.zip'
+    content = {'index.html': b'home', 'data/evidence.json': b'{"saved":true}'}
+    with zipfile.ZipFile(archive, 'w') as bundle:
+        for name, raw in content.items():
+            bundle.writestr(name, raw)
+    calls, bound = [], []
+    rejected, committed = True, False
+    uploaded = {}
+    def request(path, data=None, content_type=None, **options):
+        nonlocal committed
+        calls.append((path, data, content_type, options))
+        if path == '/api/sites/same':
+            value = {'version': {'id': 'ver_new' if committed else 'ver_old', 'entry': 'index.html'}}
+        elif path.startswith('/api/uploads?'):
+            value = {'versionId': 'ver_existing_session'}
+        elif path == '/api/uploads/ver_existing_session':
+            value = {'files': [{'relpath': name, 'bytes': len(raw),
+                                'sha256': hashlib.sha256(raw).hexdigest()} for name, raw in uploaded.items()]}
+        elif options.get('method') == 'PUT':
+            name = path.split('/files/', 1)[1]
+            if rejected and name != 'index.html':
+                raise HTTPError('https://reports.example'+path, 409, 'conflict', {},
+                                BytesIO(b'{"code":"upload_conflict","retryable":true}'))
+            uploaded[name] = data
+            value = {}
+        elif '/commit?' in path:
+            assert uploaded == content
+            committed = True
+            value = {'slug': 'same', 'versionId': 'ver_new'}
+        else:
+            value = {'reader': True}
+        return 200, json.dumps(value).encode()
+    update = owner.StagedUpdate(
+        label='Example', prefix='same-release', client=PublicationClient('Synthetic'),
+        target=PublicationTarget(base_url='https://reports.example', site='same', expected_version='ver_old'),
+        title='Same report', archive=archive, archive_sha256=hashlib.sha256(archive.read_bytes()).hexdigest(),
+        inputs=(), work=tmp_path/'work', guard=lambda: None, bind=bound.append,
+    )
+    real_pool, pool_sizes = owner.ThreadPoolExecutor, []
+    def pool(*args, **kwargs):
+        pool_sizes.append(kwargs['max_workers'])
+        return real_pool(*args, **kwargs)
+    monkeypatch.setattr(owner, 'ThreadPoolExecutor', pool)
+    monkeypatch.setattr(owner.time, 'sleep', lambda _: None)
+    monkeypatch.setattr(owner, 'verify_export', lambda *args, **kwargs: None)
+    with pytest.raises(HTTPError):
+        owner.publish(update, transport=request)
+    assert not committed and not bound
+    assert len([call for call in calls if '/commit?' in call[0]]) == 0
+    rejected = False
+    assert owner.publish(replace(update, upload_workers=1), transport=request) == 'ver_new'
+    starts = [call for call in calls if call[0].startswith('/api/uploads?')]
+    assert len(starts) == 2 and starts[0] == starts[1]
+    puts = [call for call in calls if call[3].get('method') == 'PUT']
+    assert len([call for call in puts if call[0].endswith('/index.html')]) == 1
+    evidence = [call for call in puts if call[0].endswith('/evidence.json')]
+    assert len(evidence) == 5 and all(call == evidence[0] for call in evidence)
+    assert bound == ['ver_new']
+    assert pool_sizes == [4]  # Default first upload; sequential resume never creates a pool.
+    assert len([call for call in calls if '/commit?' in call[0]]) == 1
+
+
+@pytest.mark.parametrize('workers', [0, -1, True, 1.5, '1'])
+def test_staged_update_rejects_invalid_worker_count_before_side_effects(tmp_path, workers):
+    from harness.reporting.publish import StagedUpdate
+    from harness.reporting.publication_target import PublicationTarget
+
+    with pytest.raises(ValueError, match='positive integer'):
+        StagedUpdate(label='Example', prefix='test', client=None, target=PublicationTarget(),
+                     title='Example', archive=tmp_path/'absent.zip', archive_sha256='a'*64,
+                     inputs=(), work=tmp_path/'absent', guard=lambda: None, bind=lambda _: None,
+                     upload_workers=workers)
+    assert not list(tmp_path.iterdir())

@@ -39,8 +39,8 @@ def factual_panel(profile, selected, zh, *, compact=False):
         by_method[method['id']] = group
         if method in baseline:
             values.append((method['label'], len(group), [sum(factual_evidence(cases[r['case_id']], r['results'], cutoff=cutoff)[k] for r in group.values()) for k in keys] + [sum(factual_sensitivity(cases[r['case_id']], r['results'], cutoff=cutoff)['metrics'][answer_key] for r in group.values())]))
-    answer_description = (report_text("Check top-{cutoff} given URLs and answer text in titles and standard snippets, excluding dataset mirrors and evaluation logs.", zh, cutoff=cutoff)
-                          if answer_key == f"answer_in_preview_{cutoff}" else report_text("Check top-{cutoff} given URLs and answer text in all delivered fields, excluding dataset mirrors and evaluation logs. Text presence does not verify its context.", zh, cutoff=cutoff))
+    answer_description = (report_text("Check top-{cutoff} given URLs and answer text in titles and standard snippets. Exclusions cover benchmark copies and evaluation logs recognized by the versioned rules.", zh, cutoff=cutoff)
+                          if answer_key == f"answer_in_preview_{cutoff}" else report_text("Check top-{cutoff} given URLs and answer text in all delivered fields. Exclusions cover benchmark copies and evaluation logs recognized by the versioned rules. Unrecognized copies can remain; text presence does not verify its context.", zh, cutoff=cutoff))
     if compact:
         headers = [report_text("Method", zh), report_text("Reference Hit@{cutoff}", zh, cutoff=cutoff), report_text("Reference MRR@{cutoff}", zh, cutoff=cutoff), report_text("Answer Match@{cutoff} (text)", zh, cutoff=cutoff)]
         rendered = []
@@ -68,10 +68,10 @@ def factual_panel(profile, selected, zh, *, compact=False):
     ) + '</h3><p>' + (
         report_text("A source hit means at least one published supporting URL appears in the top {cutoff}. MRR averages reciprocal first-hit rank: 1 for rank one, 0.5 for rank two and zero for a miss. Answer cues use only shared titles and snippets. Failures, empties and short lists remain in the population.", zh, cutoff=cutoff)
     ) + '</p>' + table(
-        [report_text("API", zh, context="base"), report_text("Queries", zh), report_text("Given webpage retrieved", zh), report_text("First-source reciprocal rank", zh), report_text("Answer text: raw", zh), report_text("Answer text: dataset mentions excluded", zh)], rendered)
+        [report_text("API", zh, context="base"), report_text("Queries", zh), report_text("Given webpage retrieved", zh), report_text("First-source reciprocal rank", zh), report_text("Answer text: raw", zh), report_text("Answer text: recognized dataset copies excluded", zh)], rendered)
     if projected:
         body = body.replace(zh_text("Answer cues use only shared titles and snippets."), zh_text("Answer cues use every delivered title, snippet, summary and body in the top {cutoff}.", cutoff=cutoff)).replace('Answer cues use only shared titles and snippets.', f'Answer cues use every delivered title, snippet, summary and body in the top {cutoff}.').replace(zh_text("API", context="base") + '</th>', zh_text("Method") + '</th>').replace('API</th>', 'Method</th>').replace(zh_text("Answer text: raw"), zh_text("Delivered answer cue: raw")).replace('Answer text: raw', 'Delivered answer cue: raw')
-    body += '<p>' + report_text("Contamination exclusion is a post-hoc deterministic diagnostic. Results naming SimpleQA in their URL/title, or containing the complete question together with evaluation fields, validation logs or dataset-viewer structure, are blanked without refilling or compacting ranks. Original values remain visible.", zh) + '</p>'
+    body += '<p>' + report_text("Contamination exclusion is a post-hoc diagnostic using versioned rules. Results naming SimpleQA in their URL/title, or containing the complete question together with evaluation fields, validation logs or dataset-viewer structure, are blanked without refilling or compacting ranks. Unrecognized copies can remain. Original values remain visible.", zh) + '</p>'
     if excluded:
         body += '<p data-quality-exclusions>' + report_text("Independent reference review excluded {excluded} defective or materially ambiguous questions from all methods’ quality metrics, leaving {cases} common queries. All queries remain in latency and cost; original inputs, responses and diagnostics remain inspectable.", zh, excluded=len(excluded), cases=len(cases)) + '</p>'
     extra = []

@@ -89,6 +89,29 @@ def sample_report_inputs(output: Path):
 
 
 class WebMainBenchReportTests(unittest.TestCase):
+    def test_category_without_required_reference_does_not_show_overall_or_formula_score(self):
+        with tempfile.TemporaryDirectory() as folder:
+            output = Path(folder)
+            dataset, records, summaries, manifests = sample_report_inputs(output)
+            for summary in summaries.values():
+                category = copy.deepcopy(summary['official_aggregate'])
+                category['denominators']['formula_edit'] = 0
+                category['scores']['formula_edit'] = 0
+                summary['dimensions'] = {'language': {'en': category}}
+            render_report(output, dataset, records, summaries, manifests,
+                          {'status': 'passed'}, include_english=True,
+                          variant='webmainbench-sample')
+            for prefix in ('', 'en/'):
+                page = BeautifulSoup((output / prefix / 'analysis/index.html').read_text(encoding="utf-8"),
+                                     'html.parser')
+                rows = page.select('.wmb-slice-table tbody tr')
+                self.assertEqual(len(rows), len(PROVIDERS))
+                for row in rows:
+                    for index in (4, 7):
+                        cell = row.select('td')[index]
+                        self.assertEqual(cell.get_text(strip=True), '—')
+                        self.assertIsNone(cell.select_one('.comparison-winner'))
+
     def test_table_population_separates_reference_presence_from_component_presence(self):
         rows=[]
         for name, values in {'a': [(5,0,True),(0,8,True),(0,0,True)], 'b': [(5,5,True),(0,0,True),(0,0,False)]}.items():

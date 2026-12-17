@@ -1521,8 +1521,8 @@ def _result_metrics_detail(r: dict[str, Any], c: dict[str, Any], hit_key: str, c
         ]
     if "reference_answer" in c:
         sensitivity = factual_sensitivity(c, r["results"], cutoff=cutoff)
-        detail += '<p>' + t("Post-hoc benchmark-mirror exclusion; blanked ranks: ") + esc(str(sensitivity["excluded_ranks"])) + '</p>'
-        detail += table([t("After excluding benchmark copies and evaluation records"), t("Value")], [cells([t("Answer in preview"), str(sensitivity["metrics"][f"answer_in_preview_{cutoff}"])]), cells([t("Answer in all text"), str(sensitivity["metrics"][f"answer_in_delivered_text_{cutoff}"])])])
+        detail += '<p>' + t("Post-hoc exclusion of recognized benchmark copies; blanked ranks: ") + esc(str(sensitivity["excluded_ranks"])) + '</p>'
+        detail += table([t("After excluding recognized benchmark copies and evaluation records"), t("Value")], [cells([t("Answer in preview"), str(sensitivity["metrics"][f"answer_in_preview_{cutoff}"])]), cells([t("Answer in all text"), str(sensitivity["metrics"][f"answer_in_delivered_text_{cutoff}"])])])
     detail += table(
         [t("Metric"), t("Value")],
         [cells([label, fmt(detail_metrics[key])]) for key, label in metric_labels],

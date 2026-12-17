@@ -168,3 +168,24 @@ body:has(.query-sidebar) {
 [data-query-detail] [data-query-field-checks] pre { min-width: 160px; max-height: 260px; }
 [data-query-detail] [data-query-evidence-unavailable], [data-query-detail] [data-query-replay-warning] { border-left: 3px solid var(--accent); padding: 10px 14px; background: var(--accent-soft); }
 .query-detail-note { color: var(--muted); font-size: 13px; }
+
+.edition-label {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 0.4em;
+    overflow-wrap: anywhere;
+}
+
+.dataset-edition {
+    display: inline-block;
+    padding: 0.12em 0.42em;
+    border: 1px solid var(--line);
+    border-radius: 0.5em;
+    color: var(--accent);
+    background: var(--accent-soft);
+    font-size: 0.75em;
+    line-height: 1.2;
+    margin-top: 0.1em;
+    white-space: nowrap;
+}

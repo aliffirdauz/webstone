@@ -621,7 +621,9 @@ def _html_field_surface(content: str, group: dict, base_url: str, *, literal_tex
     for anchor in soup.find_all('a', href=True):
         if not anchor.get_text().replace('\ufdd0', '').strip():
             anchor.unwrap()
-    return visible_html_text(str(soup), preserve_links=True).replace('\ufdd0', '\n\n'), marker
+    return visible_html_text(
+        str(soup), preserve_links=True, preserve_source_whitespace=not html_source,
+    ).replace('\ufdd0', '\n\n'), marker
 
 
 def _record_owner_ranges(content: str, marker: str | None):

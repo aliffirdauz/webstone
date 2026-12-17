@@ -68,6 +68,26 @@ class Provider(ABC):
     #   ignores_minimum_text_fragments  the call never sends completion text fragments
     capability_flags: frozenset[str] = frozenset()
 
+    # Hosted adapters declare stable response headers that identify the
+    # measured service build. The shared helper keeps the exact observed
+    # header/value pair while exposing one value through the report's existing
+    # implementation-version field.
+    service_version_headers: tuple[str, ...] = ()
+
+    def service_version_metadata(self, response: HttpResponse) -> dict[str, Any]:
+        observed = {
+            name.lower(): response.headers[name.lower()]
+            for name in self.service_version_headers
+            if response.headers.get(name.lower())
+        }
+        if not observed:
+            return {}
+        values = list(dict.fromkeys(observed.values()))
+        return {
+            "service_version_headers": observed,
+            "reported_version": values[0] if len(values) == 1 else "; ".join(values),
+        }
+
     def normalize_native_http_body(self, body: dict[str, Any], case) -> bool:
         """Replace this method's task input and per-call tokens with placeholders.
 

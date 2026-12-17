@@ -486,6 +486,8 @@ CONTROL_IDS = (
     "missing-reference-scoped-code-scores-zero",
     "raw-html-pre-is-scorable-code",
     "layout-indented-prose-is-not-code",
+    "missing-formula-reference-remains-unavailable",
+    "missing-prediction-for-valid-formula-scores-zero",
 )
 
 
@@ -517,14 +519,26 @@ def validate_controls(scorer) -> None:
     modes = {}
     for identifier in CONTROL_IDS:
         row = rows[identifier]
-        result = scorer.metrics["code_edit"].calculate(
-            row["predicted"], row["reference"],
-            groundtruth_feature_scope=row["meta"],
-        )
-        if result.success != row["expected_success"]:
+        metric = row.get("metric", "code_edit")
+        if row.get("evaluation_stage") == "revised_metrics":
+            metrics = revised_metrics({}, scorer, row["predicted"], row["reference"],
+                                      row["meta"], True)
+            result = metrics[metric]
+            population = aggregate([{"metrics": metrics}])["denominators"][metric]
+            if population != row["expected_population"]:
+                raise ValueError("Scoring regression population mismatch: " + identifier)
+        else:
+            result = metric_dict(scorer.metrics[metric].calculate(
+                row["predicted"], row["reference"],
+                groundtruth_feature_scope=row["meta"],
+            ))
+        if result["success"] != row["expected_success"]:
             raise ValueError("Scoring regression success mismatch: " + identifier)
-        if "expected_score" in row and result.score != row["expected_score"]:
+        if "expected_score" in row and result["score"] != row["expected_score"]:
             raise ValueError("Scoring regression score mismatch: " + identifier)
+        if ("expected_availability" in row
+                and result.get("details", {}).get("availability") != row["expected_availability"]):
+            raise ValueError("Scoring regression availability mismatch: " + identifier)
         modes.setdefault(row["root_cause"], set()).add(row["failure_mode"])
     if any(value != {"false-positive", "false-negative"} for value in modes.values()):
         raise ValueError("Each WebMainBench scoring root cause requires paired controls")

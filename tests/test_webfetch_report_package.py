@@ -12,6 +12,22 @@ import pytest
 from harness.web_fetch import report_package
 
 
+def test_frozen_nested_report_namespaces_lazy_evidence():
+    page = "evidence/saved-reports/run/attempts/one.html"
+    target = "evidence/saved-reports/run/evidence/full/one.json"
+    html = '<pre data-file="evidence/full/one.json"></pre>'
+    rendered = report_package._namespace_frozen_evidence(
+        page, html, {page, target}, ["evidence/saved-reports/run"]
+    )
+    assert f'data-file="{target}"' in rendered
+    files = {
+        page: {"mime": "text/html"},
+        target: {"mime": "application/json"},
+    }
+    from harness.reporting.links import validate_virtual_links
+    validate_virtual_links(files, lambda name: rendered if name == page else "{}")
+
+
 def report_tree(root, *, sampled=False):
     source = root / "report"
     (source / "assets").mkdir(parents=True)

@@ -139,11 +139,47 @@ def delivered_page_title(content: str, explicit_title: str | None = None) -> str
     return value.split(" #", 1)[0].strip()
 
 
-def markdown_heading_text(text: str) -> str:
+def markdown_heading_label(title: str) -> str:
+    """Remove separately marked controls before the single document HTML pass."""
+    if '#' not in title and '<' not in title:
+        return title
+    # Keep code, escaped markup, and HTML containers intact. Only an empty
+    # anchor at the leading edge can own a following plain-text control.
+    title = re.sub(
+        r'(?i)^\s*<(span|a)\b[^>]*\bid\s*=[^>]*>\s*</\1>\s*(?:Copy link to this section\s+)?',
+        '', title)
+    links = markdown_links(title)
+    if not links:
+        return title
+    pieces = []
+    cursor = 0
+    for link in links:
+        if not link.destination.startswith('#') or link.start < cursor:
+            continue
+        if re.fullmatch(r'(?i)(?:copy (?:anchor(?: link)?|link)(?: to .*)?|¶|#|🔗)', link.label.strip()):
+            pieces.append(title[cursor:link.start])
+            cursor = link.end
+        elif re.fullmatch(r'(?i)\s+Copy Anchor Link\s*', title[link.end:]):
+            pieces.append(title[cursor:link.end])
+            cursor = len(title)
+            break
+    return (''.join(pieces) + title[cursor:]).strip()
+
+
+def markdown_heading_text(text: str, *, preserve_markers: bool = False) -> str:
     """Remove ATX presentation markers while retaining visible heading words."""
     output = []
     fence = None
+    blocks = iter(_markdown_html_block_spans(text, excluded_spans=markdown_literal_spans(text)))
+    block = next(blocks, None)
+    offset = 0
     for line in text.splitlines(keepends=True):
+        start, offset = offset, offset + len(line)
+        while block and block[1] <= start:
+            block = next(blocks, None)
+        if block and block[0] <= start:
+            output.append(line)
+            continue
         opening = re.match(r"^[ ]{0,3}(`{3,}|~{3,})", line)
         if fence is not None:
             output.append(line)
@@ -158,7 +194,8 @@ def markdown_heading_text(text: str) -> str:
         if heading:
             suffix = '\r\n' if line.endswith('\r\n') else '\n' if line.endswith('\n') else ''
             title = re.sub(r"[ \t]+#+[ \t]*$", "", heading[1].rstrip('\r\n'))
-            output.append(title + suffix)
+            output.append((line[:heading.start(1)] + markdown_heading_label(title)
+                           if preserve_markers else title) + suffix)
         else:
             output.append(line)
     return ''.join(output)
@@ -383,6 +420,8 @@ def markdown_delimiter_pairs(text, *, maximum_span=None):
 
 def markdown_links(text: str) -> list[MarkdownLink]:
     """Return explicit balanced Markdown links without guessing from bare URLs."""
+    if '[' not in text:
+        return []
     links: list[MarkdownLink] = []
     syntax = _markdown_comment_mask(text)
     # Attribute values are HTML metadata, even when they contain balanced
@@ -398,6 +437,10 @@ def markdown_links(text: str) -> list[MarkdownLink]:
     tag_index = 0
     index = 0
     while index < len(text):
+        bracket = text.find('[', index)
+        if bracket == -1:
+            break
+        index = max(index, bracket - 1) if bracket and text[bracket - 1] == '!' else bracket
         while tag_index < len(tags) and tags[tag_index][1] <= index:
             tag_index += 1
         if tag_index < len(tags) and tags[tag_index][0] <= index < tags[tag_index][1]:
@@ -531,7 +574,8 @@ def _cached_markdown_html_tag_spans(text, excluded_spans):
     source = list(text)
     for left, right in excluded_spans:
         source[left:right] = ['\n' if char == '\n' else ' ' for char in text[left:right]]
-    for escape in re.finditer(r'\\+<', text):
+    # Visit each backslash run once, including a run not followed by a tag.
+    for escape in re.finditer(r'(?<!\\)\\+<', text):
         if (len(escape[0]) - 1) % 2:
             source[escape.end() - 1] = ' '
     source = ''.join(source)
@@ -993,9 +1037,22 @@ def visible_mixed_html_text(text: str, *, excluded_html_selectors=()) -> str:
     from .dynamic_lists import visible_html_text
 
     literals = []
-    marker = "\ue010"
-    while marker in unescape(text):
-        marker += "\ue010"
+    # A single absent character cannot be assembled by joining adjacent nodes.
+    used = set(unescape(text))
+    marker = next(chr(i) for i in range(0xe010, 0x110000) if chr(i) not in used)
+
+    def restore_literals(value):
+        if not literals:
+            return value
+        pattern = re.compile(re.escape(marker) + r'[0-9]+' + re.escape(marker))
+        resolved = {}
+
+        def restore(match):
+            return resolved.get(match[0], match[0])
+
+        for index, literal in enumerate(literals):
+            resolved[f"{marker}{index}{marker}"] = pattern.sub(restore, literal)
+        return pattern.sub(restore, value)
 
     def protect_text(value):
         literals.append(value)
@@ -1025,7 +1082,7 @@ def visible_mixed_html_text(text: str, *, excluded_html_selectors=()) -> str:
         # a literal HTML tag (``<td\>``). Protect the complete token so the
         # unescaped opening bracket cannot turn a displayed code sample into
         # live HTML. A wholly unescaped tag remains markup and is projected.
-        r"|(?:\\</?[A-Za-z][^<>\n]*>|</?[A-Za-z][^<>\n]*\\>)|\\[\\<>]",
+        r"|(?:\\</?[A-Za-z][^<>\n]*>|</?[A-Za-z][^<>\n]*\\>)|(?:\\\\)+|\\[<>]",
         protect, protected,
     )
     for left, right in reversed(markdown_comment_spans(protected)):
@@ -1099,13 +1156,9 @@ def visible_mixed_html_text(text: str, *, excluded_html_selectors=()) -> str:
         protected, re.I,
     ):
         projected = unescape(protected)
-        for index, literal in reversed(list(enumerate(literals))):
-            projected = projected.replace(f"{marker}{index}{marker}", literal)
-        return projected
+        return restore_literals(projected)
     projected = visible_html_text(protected, preserve_source_whitespace=True)
-    for index, literal in reversed(list(enumerate(literals))):
-        projected = projected.replace(f"{marker}{index}{marker}", literal)
-    return projected
+    return restore_literals(projected)
 
 
 def audit_reference(text, facts, *, normalize):

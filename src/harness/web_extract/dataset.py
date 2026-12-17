@@ -137,7 +137,10 @@ PRODUCT_SCHEMA = {
         "availability": {
             "type": ["string", "null"],
             "enum": ["InStock", "OutOfStock", None],
-            "description": "Main product stock status. Null if unknown.",
+            "description": (
+                "Main product stock status. "
+                "Assume InStock unless explicitly out of stock."
+            ),
         },
     },
     "required": ["price", "sku", "availability"],
@@ -275,7 +278,8 @@ BENCHMARKS.register("zyte", ExtractBenchmark(
     schema=PRODUCT_SCHEMA,
     instructions=(
         "Extract the main product current price, SKU and stock availability. "
-        "Use null for absent fields."
+        "Use null for absent price or SKU. "
+        "Assume InStock unless explicitly out of stock."
     ),
     valid_value=valid_product_value,
     reference_controls=PRODUCT_REFERENCE_CONTROLS,

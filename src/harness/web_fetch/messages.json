@@ -1,5 +1,6 @@
 {
   "zh": {
+    "wmb_overall_reference_unavailable": "部分评分项没有可用参考，暂不比较综合分。",
     "model_tool_pricing_boundary": "比较按给定 URL 返回内容的调用路线。模型工具还会产生模型 token 费用，工具无附加费不代表免费调用。按次、按时长和按 token 的报价分别列示；不能直接当作同一种每千页单价。",
     "public_prices_checked": "官方公开价格核验：{checked}；币种 USD，未加地区税费。以下为报价换算，不是本轮账单；供应商定义的提取成功不等于评测任务通过。",
     "price_entry_verified": "本条官方资料核验：{date}。",

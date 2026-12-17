@@ -460,8 +460,15 @@ def test_preview_audit_cannot_adopt_inputs_changed_during_network_check(
     assert audits == [False, True]
 
 
-def test_existing_target_is_preserved_and_rebound_only_after_success(tmp_path, monkeypatch):
+@pytest.mark.parametrize("upload_workers", [None, 1])
+def test_existing_target_is_preserved_and_rebound_only_after_success(
+    tmp_path, monkeypatch, upload_workers
+):
     source, target, work, visual = setup_report(tmp_path)
+    if upload_workers is not None:
+        configuration = read_json(target)
+        configuration["upload_workers"] = upload_workers
+        save_json(target, configuration)
     audit_calls = []
     original_audit = publication.verify_completion_audit
 
@@ -479,6 +486,7 @@ def test_existing_target_is_preserved_and_rebound_only_after_success(tmp_path, m
         }
 
     def update(staged, _mode, *, transport):
+        assert staged.upload_workers == (4 if upload_workers is None else upload_workers)
         assert staged.slug == "existing"
         assert staged.expected_version == "ver_before"
         assert read_json(target)["expected_version"] == "ver_before"

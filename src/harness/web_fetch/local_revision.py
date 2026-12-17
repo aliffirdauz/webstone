@@ -538,10 +538,8 @@ def require_current_task_replacement(source, receipt, dataset, records):
         raise ValueError('Current replacement contract has a different task')
     # Score-only corrections may change requirements; frozen acquisition inputs
     # and all original physical-call constraints still apply to current calls.
-    scoring_fields = ALLOWED_FIELDS | {'diagnostic_any', 'acceptance_policy_version'}
     for case in frozen:
-        if ({k: v for k, v in case.items() if k not in scoring_fields}
-                != {k: v for k, v in current[case['id']].items() if k not in scoring_fields}):
+        if _acquisition_identity(case) != _acquisition_identity(current[case['id']]):
             raise ValueError('Current replacement acquisition contract changed')
     selected = [row for row in records if row['case_id'] == scope['added_case_id']]
     require_local_execution_contract(source, {'cases': frozen}, selected, contract, execution)
@@ -933,6 +931,22 @@ def _read_input_verdicts(source, binding, input_results_sha256, identifiers):
     return verdicts
 
 
+def _acquisition_identity(case):
+    # JSON distinguishes booleans, integers and floats even when Python == does not.
+    scoring = ALLOWED_FIELDS | {'diagnostic_any', 'acceptance_policy_version'}
+    protected = {key: value for key, value in case.items() if key not in scoring}
+    scopes = copy.deepcopy(case.get('content_scopes'))
+    if isinstance(scopes, dict):
+        protected['content_scopes'] = scopes
+        for name in ('main', 'full'):
+            profile = scopes.get(name)
+            if isinstance(profile, dict) and isinstance(profile.get('requirements'), dict):
+                profile['requirements'] = {
+                    key: value for key, value in profile['requirements'].items()
+                    if key not in ALLOWED_FIELDS or key == 'task_prompt'}
+    return json.dumps(protected, sort_keys=True, allow_nan=False)
+
+
 def _require_revision_step(source, receipt, dataset, records, outputs):
     parsed = RevisionStep.from_mapping(receipt)
     if receipt.get('kind') != 'local_offline_score_revision' or receipt.get('provider_calls_added') != 0:
@@ -955,8 +969,10 @@ def _require_revision_step(source, receipt, dataset, records, outputs):
     changed_cases = set()
     for identifier, old in old_cases.items():
         new = new_cases[identifier]
-        fields = {key for key in old.keys() | new.keys() if old.get(key) != new.get(key)}
-        if fields - (ALLOWED_FIELDS | {'diagnostic_any', 'acceptance_policy_version'}):
+        fields = {key for key in old.keys() | new.keys()
+                  if key not in old or key not in new
+                  or json.dumps(old[key], sort_keys=True) != json.dumps(new[key], sort_keys=True)}
+        if _acquisition_identity(old) != _acquisition_identity(new):
             raise ValueError('Local score revision changed source or acquisition inputs')
         if fields:
             changed_cases.add(identifier)

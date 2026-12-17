@@ -235,9 +235,8 @@ class WebMainBench(FrozenPageBenchmark):
         """Official metrics; ``scored_input.scorer`` is the prepared pinned calculator."""
         from harness.web_fetch.webmainbench_scoring import official_metrics
 
-        if not scored_input.ok:
-            return {}
-        return official_metrics(scored_input.scorer, scored_input.content, case["groundtruth_content"])
+        return official_metrics(scored_input.scorer, scored_input.content, case["groundtruth_content"],
+                                meta=case.get("meta", {}), ok=scored_input.ok)
 
     def views(self) -> list:
         """The sample and complete-cohort report page sets."""
